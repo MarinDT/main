@@ -32,6 +32,12 @@ Maquetas: https://claude.ai/artifact/GrPitrWiP5e9wGEyi9WkrE (fila D = entrada e 
 - Pesos y dólares por cuenta (ARQ en dólares); se muestran por separado, sin convertir.
 - Calendario: suscripción .ics de solo lectura (iPhone y Google). Para cambiar algo se entra a main.
 
+## Acceso
+
+- Mail + contraseña con Supabase Auth. El registro desde la app está apagado: los usuarios se crean desde el panel de Supabase.
+- Se descartó el código por mail porque Supabase exige un servidor de correo propio (SMTP) para editar las plantillas, y el link mágico en el iPhone abre Safari y no la app instalada.
+- Pendiente: passkeys (Face ID) cuando dejen de estar en beta en Supabase; SMTP con dominio propio antes de vender (Fase 4).
+
 ## Orden de construcción (Fase 1)
 
 1. Tarjetas y cuentas → 2. Nuevo gasto (con cuotas) → 3. Inicio. Con esto ya se empieza a usar en el iPhone.
