@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Boton, Campo, Chips, Hoja, Interruptor, Paso, SelectorMoneda, estiloInput } from "@/componentes/piezas";
 import { sumarDias } from "@/lib/fechas";
 import { leerMonto, mientrasEscribe, simbolo } from "@/lib/plata";
@@ -53,9 +54,9 @@ export function HojaIngreso({ editar, inicial, onCerrar, onGuardado }: {
     return (
       <Hoja abierta titulo="Nuevo ingreso" onCerrar={onCerrar}>
         <p className="text-[15px] leading-relaxed text-texto-suave">Primero cargá la cuenta donde cobrás (Mercado Pago, banco, efectivo).</p>
-        <a href="/tarjetas" className="flex h-[52px] items-center justify-center rounded-full bg-texto text-[15px] font-medium text-fondo">
+        <Link href="/tarjetas" className="flex h-[52px] items-center justify-center rounded-full bg-texto text-[15px] font-medium text-fondo">
           Cargar una cuenta
-        </a>
+        </Link>
       </Hoja>
     );
   }

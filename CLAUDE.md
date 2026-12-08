@@ -56,4 +56,5 @@ Decisiones tomadas al construir:
 - Un resumen vencido sin marcar pagado aparece en "Próximos" hasta 7 días; más atrás se da por pagado.
 - Las suscripciones se restan aparte: no se cargan también como gasto.
 - Los ingresos "que se repiten" no se cargan solos: el mes siguiente aparecen con "Ya lo cobré".
+- Menos información a la vista (v0.4.0): las listas muestran lo esencial y el detalle va en su propia página; la configuración, detrás de un botón Editar. Cada tarjeta tiene su página (`/tarjetas/[id]`) con el próximo vencimiento y sus compras en cuotas, que se tocan para corregir.
 Pendiente: confirmar con un resumen real que una compra el día del cierre entra en ese resumen.

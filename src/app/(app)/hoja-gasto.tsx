@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Boton, Chips, Hoja, Interruptor, SelectorMoneda, estiloInput } from "@/componentes/piezas";
+import Link from "next/link";
+import { Boton, Chips, Hoja, Interruptor, Paso, SelectorMoneda, estiloInput } from "@/componentes/piezas";
 import { diaMes, nombreMes, sumarDias } from "@/lib/fechas";
 import { mesDe } from "@/lib/cuotas";
 import { formatear, leerMonto, mientrasEscribe, simbolo } from "@/lib/plata";
@@ -29,6 +30,11 @@ export interface GastoGuardado {
 
 const OPCIONES_CUOTAS = [3, 6, 9, 12, 18];
 
+/** Centavos → texto del campo de monto ("1.234,5"). */
+function aTexto(centavos: number) {
+  return mientrasEscribe(String(centavos / 100).replace(".", ","));
+}
+
 /** Hoja para cargar (o corregir) un gasto. Se monta abierta. */
 export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
   editar?: Gasto;
@@ -43,7 +49,9 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
   const [cuentaId, setCuentaId] = useState(primera?.id ?? "");
   const [moneda, setMoneda] = useState<Moneda>(editar?.moneda ?? inicial?.moneda ?? primera?.moneda ?? "ARS");
   const montoInicial = editar?.monto ?? inicial?.monto;
-  const [texto, setTexto] = useState(montoInicial ? mientrasEscribe(String(montoInicial / 100).replace(".", ",")) : "");
+  const [texto, setTexto] = useState(montoInicial ? aTexto(montoInicial) : "");
+  // Lo escrito arriba puede ser el total o lo de cada cuota.
+  const [porCuota, setPorCuota] = useState(false);
   const [descripcion, setDescripcion] = useState(editar?.descripcion ?? inicial?.descripcion ?? "");
   const cuotasIniciales = editar?.cuotas ?? inicial?.cuotas ?? 1;
   const [enCuotas, setEnCuotas] = useState(cuotasIniciales > 1);
@@ -55,8 +63,23 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
 
   const cuenta = cuentas.find((c) => c.id === cuentaId);
   const esTarjeta = !!cuenta && !!tarjetaDe(cuenta);
-  const monto = leerMonto(texto);
+  const valor = leerMonto(texto);
   const n = esTarjeta && enCuotas ? cuotas : 1;
+  const usaPorCuota = porCuota && n > 1;
+  const monto = valor && (usaPorCuota ? valor * n : valor);
+
+  /** Pasa lo escrito de total a por cuota (o al revés), para no tener que hacer la cuenta. */
+  function elegirPorCuota(v: boolean) {
+    if (v === porCuota) return;
+    if (valor && n > 1) setTexto(aTexto(v ? Math.round(valor / n) : valor * n));
+    setPorCuota(v);
+  }
+
+  /** Si deja de ser en cuotas, lo escrito vuelve a ser el total. */
+  function dejarDeSerEnCuotas() {
+    if (usaPorCuota && valor) setTexto(aTexto(valor * n));
+    setPorCuota(false);
+  }
   const resumen = cuenta && esTarjeta && fecha ? primerVencimiento(cuenta, fecha) : null;
   const sim = simbolo(moneda);
 
@@ -70,9 +93,9 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
     return (
       <Hoja abierta titulo="Nuevo gasto" onCerrar={onCerrar}>
         <p className="text-[15px] leading-relaxed text-texto-suave">Primero cargá una tarjeta o una cuenta, así sé de dónde sale la plata.</p>
-        <a href="/tarjetas" className="flex h-[52px] items-center justify-center rounded-full bg-texto text-[15px] font-medium text-fondo">
+        <Link href="/tarjetas" className="flex h-[52px] items-center justify-center rounded-full bg-texto text-[15px] font-medium text-fondo">
           Cargar tarjetas y cuentas
-        </a>
+        </Link>
       </Hoja>
     );
   }
@@ -95,7 +118,7 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
     const err = await cambiar((sb) => (editar ? sb.from("gastos").update(fila).eq("id", editar.id) : sb.from("gastos").insert({ id, ...fila })));
     setGuardando(false);
     if (err) return setError(err);
-    const por = Math.round(monto / n);
+    const por = usaPorCuota && valor ? valor : Math.round(monto / n);
     const etiqueta = n > 1 ? `${n} × ${formatear(por, moneda)}` : `− ${formatear(monto, moneda)}`;
     const mensaje = editar
       ? "Gasto corregido."
@@ -132,6 +155,7 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
           placeholder="0"
           className="min-w-0 flex-1 bg-transparent font-mono text-[44px] font-medium text-texto caret-acento placeholder:text-texto/20 focus:outline-none"
         />
+        {usaPorCuota && <span className="flex-none font-mono text-sm text-acento">c/cuota</span>}
       </label>
 
       <input
@@ -150,24 +174,45 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
           setCuentaId(id);
           const c = cuentas.find((x) => x.id === id);
           if (c && !editar) setMoneda(c.moneda);
+          if (c && !tarjetaDe(c)) dejarDeSerEnCuotas();
         }}
       />
 
       {esTarjeta && (
         <>
-          <Interruptor prendido={enCuotas} onCambiar={setEnCuotas}>
+          <Interruptor
+            prendido={enCuotas}
+            onCambiar={(v) => {
+              if (!v) dejarDeSerEnCuotas();
+              setEnCuotas(v);
+            }}
+          >
             En cuotas
           </Interruptor>
           {enCuotas && (
-            <div className="-mt-2 flex flex-col gap-2.5">
-              <Chips llenar mono acento opciones={OPCIONES_CUOTAS.map((k) => ({ valor: k, texto: String(k) }))} valor={cuotas} onElegir={setCuotas} />
-              {!OPCIONES_CUOTAS.includes(cuotas) && <span className="text-xs text-texto-suave">{cuotas} cuotas</span>}
+            <div className="-mt-2 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[15px] text-texto-suave">Cantidad de cuotas</span>
+                <Paso valor={cuotas} onCambiar={setCuotas} min={2} max={72} etiqueta="Cuotas" acento />
+              </div>
+              <Chips llenar mono opciones={OPCIONES_CUOTAS.map((k) => ({ valor: k, texto: String(k) }))} valor={cuotas} onElegir={setCuotas} />
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[13px] text-texto-suave">El monto de arriba es</span>
+                <Chips
+                  opciones={[
+                    { valor: "total", texto: "El total" },
+                    { valor: "cuota", texto: "Cada cuota" },
+                  ]}
+                  valor={porCuota ? "cuota" : "total"}
+                  onElegir={(v) => elegirPorCuota(v === "cuota")}
+                />
+              </div>
             </div>
           )}
           {monto && resumen && (
             <span className="-mt-2 font-mono text-xs leading-relaxed text-acento">
               {n > 1
-                ? `${n} × ${sim} ${formatear(Math.round(monto / n), moneda).replace(sim + " ", "")} · 1ª cuota en el resumen que vence el ${diaMes(resumen.vencimiento)}`
+                ? `${n} × ${formatear(usaPorCuota && valor ? valor : Math.round(monto / n), moneda)} = ${formatear(monto, moneda)} · 1ª cuota en el resumen que vence el ${diaMes(resumen.vencimiento)}`
                 : `Entra en el resumen que vence el ${diaMes(resumen.vencimiento)}`}
             </span>
           )}

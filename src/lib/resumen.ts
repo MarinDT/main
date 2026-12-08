@@ -7,7 +7,7 @@
 //   vence el resumen. Lo que se paga con una cuenta cuenta el día del gasto.
 // - Pesos y dólares van siempre por separado.
 
-import { mesDe, planDeCuotas, resumenDelPeriodo, sumarMeses, type Cuota, type Tarjeta } from "./cuotas.ts";
+import { mesDe, planDeCuotas, resumenDelPeriodo, sumarMeses, type Cuota, type Resumen, type Tarjeta } from "./cuotas.ts";
 import { diasEntre, fechaEnMes, sumarDias } from "./fechas.ts";
 import { cero, type Cuenta, type Datos, type Fecha, type Gasto, type Mes, type Moneda, type PorMoneda } from "./modelo.ts";
 
@@ -181,6 +181,74 @@ export function primerVencimiento(cuenta: Cuenta, fecha: Fecha) {
   if (!t) return null;
   const plan = planDeCuotas({ id: "x", tarjetaId: t.id, fecha, montoTotal: 100, cuotas: 1, moneda: "ARS" }, t);
   return plan[0].resumen;
+}
+
+// ---------- página de cada tarjeta ----------
+
+/** Una cuota está paga si su resumen se marcó pagado o si ya pasó su vencimiento. */
+function cuotaPaga(d: Pick<Datos, "pagos">, c: CuotaDeGasto, hoy: Fecha): boolean {
+  return c.resumen.vencimiento < hoy || resumenPagado(d, c.cuenta.id, c.resumen.periodo);
+}
+
+export interface ProximoPago {
+  resumen: Resumen;
+  total: PorMoneda;
+  /** Ya pasó el vencimiento y no se marcó pagado (hasta 7 días atrás). */
+  vencido: boolean;
+}
+
+/**
+ * El próximo resumen a pagar de una tarjeta: uno vencido hace hasta 7 días
+ * sin marcar pagado (si tenía algo), o si no el primero que vence desde hoy
+ * y no está marcado pagado. Puede venir en cero.
+ */
+export function proximoPago(d: Pick<Datos, "pagos">, cuotas: CuotaDeGasto[], cuenta: Cuenta, hoy: Fecha): ProximoPago | null {
+  const t = tarjetaDe(cuenta);
+  if (!t) return null;
+  const mesHoy = mesDe(hoy);
+  for (let i = -2; i <= 3; i++) {
+    const r = resumenDelPeriodo(t, sumarMeses(mesHoy, i));
+    if (resumenPagado(d, cuenta.id, r.periodo)) continue;
+    const { total } = contenidoDelResumen(cuotas, cuenta.id, r.periodo);
+    const vencido = r.vencimiento < hoy;
+    if (vencido && (diasEntre(r.vencimiento, hoy) > 7 || (total.ARS === 0 && total.USD === 0))) continue;
+    return { resumen: r, total, vencido };
+  }
+  return null;
+}
+
+export interface CompraEnCuotas {
+  gasto: Gasto;
+  /** La primera cuota que falta pagar. */
+  actual: CuotaDeGasto;
+  /** Lo que falta pagar, contando la actual. */
+  queda: number;
+  /** Mes (según vencimiento) de la última cuota. */
+  termina: Mes;
+}
+
+/** Compras en cuotas de una tarjeta que todavía tienen cuotas por pagar, las más nuevas primero. */
+export function comprasEnCuotas(d: Pick<Datos, "pagos">, cuotas: CuotaDeGasto[], cuentaId: string, hoy: Fecha): CompraEnCuotas[] {
+  const porGasto = new Map<string, CuotaDeGasto[]>();
+  for (const c of cuotas) {
+    if (c.cuenta.id !== cuentaId || c.de < 2) continue;
+    const lista = porGasto.get(c.gasto.id) ?? [];
+    lista.push(c);
+    porGasto.set(c.gasto.id, lista);
+  }
+  const salida: CompraEnCuotas[] = [];
+  for (const lista of porGasto.values()) {
+    lista.sort((a, b) => a.numero - b.numero);
+    const i = lista.findIndex((c) => !cuotaPaga(d, c, hoy));
+    if (i < 0) continue;
+    salida.push({
+      gasto: lista[i].gasto,
+      actual: lista[i],
+      queda: lista.slice(i).reduce((s, c) => s + c.monto, 0),
+      termina: mesDe(lista[lista.length - 1].resumen.vencimiento),
+    });
+  }
+  return salida.sort((a, b) => (a.gasto.fecha === b.gasto.fecha ? (a.gasto.creado < b.gasto.creado ? 1 : -1) : a.gasto.fecha < b.gasto.fecha ? 1 : -1));
 }
 
 // ---------- objetivos ----------

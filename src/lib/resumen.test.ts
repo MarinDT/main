@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  comprasEnCuotas,
   estadoObjetivo,
   lineaDeLibertad,
   numerosDelMes,
   porcentajePagado,
   primerVencimiento,
+  proximoPago,
   proximos,
   todasLasCuotas,
   ultimoMesConCuotas,
@@ -111,6 +113,36 @@ test("primer vencimiento de una compra de hoy", () => {
   assert.equal(primerVencimiento(visa, "2026-12-08")?.vencimiento, "2027-01-10");
   assert.equal(primerVencimiento(visa, "2026-12-28")?.vencimiento, "2027-02-10");
   assert.equal(primerVencimiento(mp, "2026-12-08"), null);
+});
+
+test("próximo pago de Visa: el que vence el 10/12; marcado pagado, pasa al de enero", () => {
+  const cuotas = todasLasCuotas(base);
+  const p = proximoPago(base, cuotas, visa, "2026-12-08");
+  assert.equal(p?.resumen.vencimiento, "2026-12-10");
+  assert.equal(p?.total.ARS, 10000_00);
+  assert.equal(p?.vencido, false);
+  const conPago = { ...base, pagos: [{ id: "p", cuentaId: "visa", periodo: "2026-11" }] };
+  const siguiente = proximoPago(conPago, cuotas, visa, "2026-12-08");
+  assert.equal(siguiente?.resumen.vencimiento, "2027-01-10");
+  assert.equal(siguiente?.total.ARS, 80000_00);
+  // Vencido hace 5 días sin marcar: sigue siendo el próximo, avisado como vencido.
+  assert.equal(proximoPago(base, cuotas, visa, "2026-12-15")?.vencido, true);
+  assert.equal(proximoPago(base, cuotas, mp, "2026-12-08"), null);
+});
+
+test("compras en cuotas: qué cuota toca y cuánto queda", () => {
+  const cuotas = todasLasCuotas(base);
+  const lista = comprasEnCuotas(base, cuotas, "visa", "2026-12-08");
+  // Las más nuevas primero: heladera (1 de 6) y zapatillas (6 de 6).
+  assert.deepEqual(lista.map((c) => `${c.gasto.id}:${c.actual.numero}/${c.actual.de}`), ["heladera:1/6", "zapas:6/6"]);
+  assert.equal(lista[0].queda, 480000_00);
+  assert.equal(lista[0].termina, "2027-06");
+  assert.equal(lista[1].queda, 10000_00);
+  // Pagado el resumen de noviembre, las zapatillas ya no aparecen.
+  const conPago = { ...base, pagos: [{ id: "p", cuentaId: "visa", periodo: "2026-11" }] };
+  assert.deepEqual(comprasEnCuotas(conPago, cuotas, "visa", "2026-12-08").map((c) => c.gasto.id), ["heladera"]);
+  // En marzo la heladera va por la 3.
+  assert.equal(comprasEnCuotas(base, cuotas, "visa", "2027-03-01")[0].actual.numero, 3);
 });
 
 test("objetivo: ritmo y mes de llegada", () => {

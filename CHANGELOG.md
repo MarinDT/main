@@ -8,6 +8,27 @@ Menú → Historial de cambios).
 Cómo se numera: el primer número sube al salir a la venta; el del medio, con
 cada entrega de pantallas o funciones nuevas; el último, con arreglos.
 
+## 0.4.0 · 08/12/2026 · Cada tarjeta con su página
+
+No hace falta correr ninguna migración.
+
+- La lista de tarjetas queda limpia: apodo, últimos 4, cuándo vence y cuánto.
+  Ya no aparece la configuración de cierre y vencimiento en la misma pantalla.
+- Al tocar una tarjeta se abre su página: el próximo vencimiento (y si ya
+  cerró o todavía se le puede sumar algo), la línea del mes, qué pasa si
+  comprás hoy y las compras en cuotas que tiene ("cuota 3 de 9 · termina en
+  junio") con cuánto falta pagar en total.
+- Cada compra en cuotas se toca para corregirla: monto, cantidad de cuotas,
+  fecha, tarjeta o borrarla.
+- La configuración (apodo, últimos 4, moneda, cierre, vencimiento y "el
+  cierre de este mes es otro día") está detrás del botón Editar. Ahora
+  también se pueden corregir los días de cierre y vencimiento ahí, además de
+  archivar o borrar.
+- Nuevo gasto: cualquier cantidad de cuotas (de 2 a 72, con − y +, más los
+  atajos 3, 6, 9, 12 y 18) y se puede poner el monto de cada cuota en vez del
+  total; main hace la cuenta (por ejemplo, 10 × $ 80.000 = $ 800.000).
+- Arreglo: en las hojas largas, el botón Guardar se achicaba.
+
 ## 0.3.1 · 08/12/2026 · Arreglos en el iPhone
 
 - El menú y todas las hojas (nuevo gasto, tarjeta, ingreso…) se abren desde

@@ -36,7 +36,7 @@ export function Hoja({ abierta, onCerrar, titulo, extra, children }: {
       <div
         role="dialog"
         aria-label={titulo}
-        className="hoja absolute inset-x-0 bottom-0 mx-auto flex max-h-[88%] max-w-[440px] flex-col gap-5 overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 px-6 pt-3.5"
+        className="hoja absolute inset-x-0 bottom-0 mx-auto flex max-h-[88%] max-w-[440px] flex-col gap-5 overflow-y-auto [&>*]:flex-none overscroll-contain rounded-t-3xl border-t border-white/10 px-6 pt-3.5"
         style={{
           background: "rgba(22,22,21,.86)",
           backdropFilter: "blur(24px)",
@@ -177,11 +177,11 @@ export function Paso({ valor, onCambiar, min = 1, max = 31, etiqueta, acento = f
   const boton = "h-9 w-9 rounded-full border border-texto/22 text-lg";
   return (
     <div className="flex items-center gap-0.5">
-      <button aria-label={`${etiqueta}: un día antes`} className={boton} onClick={() => onCambiar(Math.max(min, valor - 1))}>−</button>
+      <button aria-label={`${etiqueta}: uno menos`} className={boton} onClick={() => onCambiar(Math.max(min, valor - 1))}>−</button>
       <span className="w-10 text-center font-mono text-base" style={acento ? { color: "var(--acento)" } : undefined} aria-live="polite">
         {valor}
       </span>
-      <button aria-label={`${etiqueta}: un día después`} className={boton} onClick={() => onCambiar(Math.min(max, valor + 1))}>+</button>
+      <button aria-label={`${etiqueta}: uno más`} className={boton} onClick={() => onCambiar(Math.min(max, valor + 1))}>+</button>
     </div>
   );
 }
@@ -237,10 +237,13 @@ export function Tarjeta({ children, className = "" }: { children: ReactNode; cla
 }
 
 /** Armazón de las pantallas secundarias: volver, fecha, título y bajada. */
-export function Pantalla({ titulo, bajada, fecha, children }: {
+export function Pantalla({ titulo, bajada, fecha, volver = { href: "/?inicio", texto: "Inicio" }, accion, children }: {
   titulo: string;
   bajada?: ReactNode;
   fecha?: string;
+  volver?: { href: string; texto: string };
+  /** Botón chico a la derecha del título (por ejemplo, Editar). */
+  accion?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -251,17 +254,20 @@ export function Pantalla({ titulo, bajada, fecha, children }: {
         style={{ paddingTop: "max(32px, env(safe-area-inset-top))", paddingBottom: "max(48px, env(safe-area-inset-bottom))" }}
       >
         <div className="aparecer flex items-center justify-between">
-          <Link href="/?inicio" className="-my-2 flex items-center gap-1 py-2 pr-2 text-sm">
+          <Link href={volver.href} className="-my-2 flex items-center gap-1 py-2 pr-2 text-sm">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 6l-6 6 6 6" />
             </svg>
-            Inicio
+            {volver.texto}
           </Link>
           {fecha && <span className="font-mono text-[11px] tracking-[0.16em] text-texto-suave">{fecha}</span>}
         </div>
-        <div className="aparecer flex flex-col gap-1.5" style={{ animationDelay: ".05s" }}>
-          <h1 className="text-[30px] font-light leading-[1.1] tracking-[-0.025em]">{titulo}</h1>
-          {bajada && <p className="text-sm text-texto-suave">{bajada}</p>}
+        <div className="aparecer flex items-end justify-between gap-3" style={{ animationDelay: ".05s" }}>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h1 className="text-[30px] font-light leading-[1.1] tracking-[-0.025em]">{titulo}</h1>
+            {bajada && <p className="text-sm text-texto-suave">{bajada}</p>}
+          </div>
+          {accion}
         </div>
         {children}
       </main>
