@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { FondoSuave } from "./fondo";
 
@@ -18,16 +19,24 @@ export function Hoja({ abierta, onCerrar, titulo, extra, children }: {
     if (!abierta) return;
     const tecla = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
     window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
+    // Mientras la hoja está abierta, la pantalla de atrás no se mueve.
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", tecla);
+      document.body.style.overflow = antes;
+    };
   }, [abierta, onCerrar]);
-  if (!abierta) return null;
-  return (
-    <div className="fixed inset-0 z-40">
+  if (!abierta || typeof document === "undefined") return null;
+  // Se dibuja directo en <body>: si quedara adentro de algo animado o con
+  // desenfoque, el iPhone la ubicaría ahí (arriba) y no sobre la pantalla.
+  return createPortal(
+    <div className="pantalla-completa z-40">
       <button aria-label="Cerrar" onClick={onCerrar} className="cubrir absolute inset-0 w-full cursor-default bg-black/50" />
       <div
         role="dialog"
         aria-label={titulo}
-        className="hoja absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] max-w-[440px] flex-col gap-5 overflow-y-auto rounded-t-3xl border-t border-white/10 px-6 pt-3.5"
+        className="hoja absolute inset-x-0 bottom-0 mx-auto flex max-h-[88%] max-w-[440px] flex-col gap-5 overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 px-6 pt-3.5"
         style={{
           background: "rgba(22,22,21,.86)",
           backdropFilter: "blur(24px)",
@@ -42,7 +51,8 @@ export function Hoja({ abierta, onCerrar, titulo, extra, children }: {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -56,7 +66,7 @@ export function useAviso() {
     t.current = setTimeout(() => setAviso(null), 2700);
   }, []);
   useEffect(() => () => clearTimeout(t.current), []);
-  const nodo = aviso ? (
+  const nodo = aviso ? createPortal(
     <div
       key={aviso.n}
       role="status"
@@ -69,7 +79,8 @@ export function useAviso() {
       }}
     >
       {aviso.texto}
-    </div>
+    </div>,
+    document.body,
   ) : null;
   return { decir, aviso: nodo };
 }

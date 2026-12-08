@@ -148,7 +148,7 @@ export function Principal() {
         />
       )}
       {pantalla === "flash" && (
-        <button onClick={() => setPantalla("inicio")} className="fixed inset-0 flex items-center justify-center px-10">
+        <button onClick={() => setPantalla("inicio")} className="pantalla-completa flex items-center justify-center px-10">
           <p className="destello text-center text-[26px] font-light leading-tight tracking-[-0.02em]">{frase}</p>
         </button>
       )}
@@ -219,7 +219,7 @@ function Entrada(p: {
   return (
     <div
       onClick={p.onSaltar}
-      className="fixed inset-0 mx-auto flex max-w-[440px] flex-col px-7 transition-[opacity,transform] duration-[450ms]"
+      className="pantalla-completa mx-auto flex max-w-[440px] flex-col px-7 transition-[opacity,transform] duration-[450ms]"
       style={{
         paddingTop: "max(36px, env(safe-area-inset-top))",
         paddingBottom: "max(32px, env(safe-area-inset-bottom))",
@@ -562,7 +562,7 @@ function UnoMenos({ gastos, onSeguir }: { gastos: Gasto[]; onSeguir: () => void 
   const nombres = gastos.map((g) => g.descripcion ?? "una compra en cuotas");
   const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
   return (
-    <div role="dialog" aria-label="Compra terminada de pagar" className="cubrir fixed inset-0 z-50 flex flex-col items-center justify-center gap-7 bg-fondo/35 px-9 text-center">
+    <div role="dialog" aria-label="Compra terminada de pagar" className="cubrir pantalla-completa z-50 flex flex-col items-center justify-center gap-7 bg-fondo/35 px-9 text-center">
       <div className="relative flex h-[120px] w-[120px] items-center justify-center">
         {[0, 0.8, 1.6].map((d) => (
           <span key={d} className="pulso absolute inset-0 rounded-full border-[1.5px] border-acento" style={{ animationDelay: `${d}s` }} />

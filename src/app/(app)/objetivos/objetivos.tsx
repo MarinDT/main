@@ -281,7 +281,7 @@ function HojaObjetivo({ editar, onCerrar, onGuardado }: { editar?: Objetivo; onC
 
 function LoLograste({ objetivo, onSeguir }: { objetivo: Objetivo; onSeguir: () => void }) {
   return (
-    <div role="dialog" aria-label="Objetivo cumplido" className="cubrir fixed inset-0 z-50 flex flex-col items-center justify-center gap-7 bg-fondo/80 px-9 text-center backdrop-blur-md">
+    <div role="dialog" aria-label="Objetivo cumplido" className="cubrir pantalla-completa z-50 flex flex-col items-center justify-center gap-7 bg-fondo/80 px-9 text-center backdrop-blur-md">
       <div className="relative flex h-[120px] w-[120px] items-center justify-center">
         {[0, 0.8, 1.6].map((d) => (
           <span key={d} className="pulso absolute inset-0 rounded-full border-[1.5px] border-acento" style={{ animationDelay: `${d}s` }} />

@@ -8,6 +8,15 @@ Menú → Historial de cambios).
 Cómo se numera: el primer número sube al salir a la venta; el del medio, con
 cada entrega de pantallas o funciones nuevas; el último, con arreglos.
 
+## 0.3.1 · 08/12/2026 · Arreglos en el iPhone
+
+- El menú y todas las hojas (nuevo gasto, tarjeta, ingreso…) se abren desde
+  abajo sobre toda la pantalla y se pueden recorrer. Antes el menú quedaba
+  pegado arriba, cortado, porque se dibujaba dentro del encabezado animado.
+- Mientras una hoja está abierta, la pantalla de atrás no se mueve.
+- El fondo llega hasta el borde de abajo: con la app instalada sobraba una
+  franja negra. Ahora se usa el alto real de la pantalla (variable `--alto`).
+
 ## 0.3.0 · 08/12/2026 · Fase 1 completa
 
 Para usar esta versión hay que correr una vez

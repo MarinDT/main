@@ -90,6 +90,12 @@ body {
 .pulso { animation: pulso 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; }
 .destello { animation: destello 1.9s ease forwards; }
 
+/* Alto real de la pantalla. En el iPhone con la app instalada, "inset: 0" y
+   100vh quedan cortos (sobra una franja negra abajo); --alto lo mide
+   src/componentes/alto-pantalla.tsx con window.innerHeight. */
+.pantalla-completa { position: fixed; top: 0; left: 0; right: 0; height: var(--alto, 100dvh); }
+.fondo-completo { position: fixed; top: 0; left: 0; right: 0; height: max(100lvh, var(--alto, 0px)); }
+
 @layer base {
   button { cursor: pointer; }
   button:focus-visible, a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }

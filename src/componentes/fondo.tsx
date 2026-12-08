@@ -44,7 +44,7 @@ export function Fondo({ escena, borroso, brillo = false }: { escena: Escena; bor
   const filtro = brillo ? "blur(8px) brightness(1.15) saturate(1.2)" : borroso ? "blur(18px) saturate(1.15)" : "none";
   const velo = brillo ? 0.15 : borroso ? 0.45 : 0;
   return (
-    <div className="fixed inset-0 overflow-hidden" aria-hidden="true">
+    <div className="fondo-completo overflow-hidden" aria-hidden="true">
       <div
         className={`absolute inset-0 transition-[filter,transform] duration-[1300ms] ${borroso ? "quieto" : ""}`}
         style={{ filter: filtro, transform: borroso ? "scale(1.15)" : "scale(1)" }}
@@ -66,7 +66,7 @@ export function Fondo({ escena, borroso, brillo = false }: { escena: Escena; bor
 /** Fondo de las pantallas secundarias: luces suaves, sin ilustración. */
 export function FondoSuave() {
   return (
-    <div className="fixed inset-0" aria-hidden="true">
+    <div className="fondo-completo" aria-hidden="true">
       <div
         className="absolute inset-0"
         style={{
