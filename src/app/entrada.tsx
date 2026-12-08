@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { frases } from "@/lib/frases";
+import { BotonSalir } from "./salir";
 
 // Entrada provisoria: frase palabra por palabra y el anillo de main.
 // Todavía no hay datos reales; eso llega con las tarjetas y los gastos.
@@ -28,7 +29,7 @@ export function Entrada() {
     >
       <header className="flex items-center justify-between">
         <span className="font-mono text-sm font-medium tracking-[0.24em]">main</span>
-        <span className="font-mono text-[11px] tracking-[0.16em] text-texto-suave">FASE 1</span>
+        <BotonSalir />
       </header>
 
       <h1 className="mt-9 min-h-[160px] text-[32px] font-light leading-[1.18] tracking-[-0.025em]">
