@@ -1,0 +1,139 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  estadoObjetivo,
+  lineaDeLibertad,
+  numerosDelMes,
+  porcentajePagado,
+  primerVencimiento,
+  proximos,
+  todasLasCuotas,
+  ultimoMesConCuotas,
+} from "./resumen.ts";
+import type { Cuenta, Datos, Gasto } from "./modelo.ts";
+
+const visa: Cuenta = { id: "visa", nombre: "Visa", tipo: "tarjeta", moneda: "ARS", ultimos4: "4821", diaCierre: 27, diaVencimiento: 10, cierresCorridos: {}, archivada: false };
+const mp: Cuenta = { id: "mp", nombre: "Mercado Pago", tipo: "cuenta", moneda: "ARS", ultimos4: null, diaCierre: null, diaVencimiento: null, cierresCorridos: {}, archivada: false };
+const arq: Cuenta = { id: "arq", nombre: "ARQ", tipo: "cuenta", moneda: "USD", ultimos4: null, diaCierre: null, diaVencimiento: null, cierresCorridos: {}, archivada: false };
+
+function gasto(p: Partial<Gasto> & Pick<Gasto, "id" | "cuentaId" | "fecha" | "monto">): Gasto {
+  return { moneda: "ARS", cuotas: 1, descripcion: null, categoria: null, creado: "", ...p };
+}
+
+const base: Datos = {
+  cuentas: [visa, mp, arq],
+  gastos: [
+    // Zapatillas: 6 cuotas, compradas en julio → resúmenes de julio a diciembre, vencen ago–dic... (cierre 27)
+    gasto({ id: "zapas", cuentaId: "visa", fecha: "2026-06-20", monto: 60000_00, cuotas: 6, descripcion: "zapatillas" }),
+    // Heladera: 6 cuotas desde diciembre.
+    gasto({ id: "heladera", cuentaId: "visa", fecha: "2026-12-08", monto: 480000_00, cuotas: 6, descripcion: "heladera" }),
+    // Súper con débito en Mercado Pago: cuenta el día del gasto.
+    gasto({ id: "super", cuentaId: "mp", fecha: "2026-12-03", monto: 35000_00 }),
+    // Algo en dólares, por separado.
+    gasto({ id: "usd", cuentaId: "arq", fecha: "2026-12-04", monto: 2000, moneda: "USD" }),
+  ],
+  ingresos: [
+    { id: "sueldo", cuentaId: "mp", fecha: "2026-12-05", monto: 980000_00, moneda: "ARS", concepto: "Sueldo", seRepite: true },
+    { id: "nov", cuentaId: "mp", fecha: "2026-11-05", monto: 900000_00, moneda: "ARS", concepto: "Sueldo", seRepite: true },
+    { id: "web", cuentaId: "arq", fecha: "2026-12-02", monto: 30000, moneda: "USD", concepto: "Proyecto", seRepite: false },
+  ],
+  suscripciones: [
+    { id: "spotify", cuentaId: "arq", nombre: "Spotify", monto: 1199, moneda: "USD", diaCobro: 12, activa: true },
+    { id: "gym", cuentaId: "mp", nombre: "Gimnasio", monto: 38000_00, moneda: "ARS", diaCobro: 1, activa: true },
+    { id: "vieja", cuentaId: "mp", nombre: "Netflix", monto: 9999_00, moneda: "ARS", diaCobro: 1, activa: false },
+  ],
+  objetivos: [],
+  aportes: [],
+  pagos: [],
+};
+
+test("las zapatillas: compra el 20/06 con cierre 27 → cuotas de julio a diciembre", () => {
+  const cuotas = todasLasCuotas(base).filter((c) => c.gasto.id === "zapas");
+  assert.equal(cuotas.length, 6);
+  assert.equal(cuotas[0].resumen.vencimiento, "2026-07-10");
+  assert.equal(cuotas[5].resumen.vencimiento, "2026-12-10");
+});
+
+test("libre de diciembre: cobrado − suscripciones − tarjetas − gastos, por moneda", () => {
+  const n = numerosDelMes(base, "2026-12");
+  // Tarjetas de diciembre: última cuota de zapatillas (10.000). La heladera
+  // entra en el resumen que cierra el 27/12 y vence en enero.
+  assert.deepEqual(n.tarjetas, { ARS: 10000_00, USD: 0 });
+  assert.deepEqual(n.cobrado, { ARS: 980000_00, USD: 30000 });
+  assert.deepEqual(n.suscripciones, { ARS: 38000_00, USD: 1199 });
+  assert.deepEqual(n.gastado, { ARS: 35000_00, USD: 2000 });
+  assert.deepEqual(n.libre, { ARS: (980000 - 38000 - 10000 - 35000) * 100, USD: 30000 - 1199 - 2000 });
+});
+
+test("lo comprado con tarjeta no se cuenta dos veces como gasto del mes", () => {
+  const n = numerosDelMes(base, "2026-12");
+  assert.equal(n.gastado.ARS, 35000_00);
+});
+
+test("línea de libertad: enero a junio llevan la heladera", () => {
+  const linea = lineaDeLibertad(todasLasCuotas(base), "2026-12", 8);
+  assert.deepEqual(linea.map((l) => l.total.ARS / 100), [10000, 80000, 80000, 80000, 80000, 80000, 80000, 0]);
+  assert.equal(ultimoMesConCuotas(todasLasCuotas(base)), "2027-06");
+});
+
+test("próximos: vencimiento de Visa con la última cuota de las zapatillas", () => {
+  const lista = proximos(base, "2026-12-08", 35);
+  const venc = lista.find((p) => p.tipo === "vencimiento" && p.fecha === "2026-12-10");
+  assert.ok(venc);
+  assert.equal(venc.total?.ARS, 10000_00);
+  assert.deepEqual(venc.terminan?.map((g) => g.id), ["zapas"]);
+  assert.equal(venc.pagado, false);
+  // Spotify el 12, cierre de Visa el 27, gimnasio el 1/1, vencimiento de enero el 10/1.
+  assert.deepEqual(
+    lista.map((p) => `${p.tipo}:${p.fecha}`),
+    ["vencimiento:2026-12-10", "suscripcion:2026-12-12", "cierre:2026-12-27", "suscripcion:2027-01-01", "vencimiento:2027-01-10"],
+  );
+});
+
+test("próximos: un resumen vencido sin pagar aparece; marcado pagado no", () => {
+  const vencido = proximos(base, "2026-12-15", 10);
+  assert.ok(vencido.some((p) => p.tipo === "vencimiento" && p.fecha === "2026-12-10" && p.vencido));
+  const pagado = proximos({ ...base, pagos: [{ id: "p", cuentaId: "visa", periodo: "2026-11" }] }, "2026-12-15", 10);
+  assert.ok(!pagado.some((p) => p.tipo === "vencimiento" && p.fecha === "2026-12-10"));
+});
+
+test("porcentaje pagado de lo comprado en cuotas", () => {
+  const cuotas = todasLasCuotas(base);
+  // Antes del 10/12: pagadas 5 de las zapatillas (50.000) de un total de 540.000.
+  assert.equal(porcentajePagado(base, cuotas, "2026-12-08"), Math.round((50000 / 540000) * 100));
+  // Marcando pagado el resumen de noviembre (vence 10/12) suma la última.
+  const conPago = { ...base, pagos: [{ id: "p", cuentaId: "visa", periodo: "2026-11" }] };
+  assert.equal(porcentajePagado(conPago, cuotas, "2026-12-08"), Math.round((60000 / 540000) * 100));
+  assert.equal(porcentajePagado({ ...base, gastos: [] }, [], "2026-12-08"), null);
+});
+
+test("primer vencimiento de una compra de hoy", () => {
+  assert.equal(primerVencimiento(visa, "2026-12-08")?.vencimiento, "2027-01-10");
+  assert.equal(primerVencimiento(visa, "2026-12-28")?.vencimiento, "2027-02-10");
+  assert.equal(primerVencimiento(mp, "2026-12-08"), null);
+});
+
+test("objetivo: ritmo y mes de llegada", () => {
+  const d = {
+    aportes: [
+      { id: "a", objetivoId: "fondo", fecha: "2026-10-08", monto: 90000_00 },
+      { id: "b", objetivoId: "fondo", fecha: "2026-11-08", monto: 90000_00 },
+      { id: "c", objetivoId: "fondo", fecha: "2026-12-08", monto: 90000_00 },
+      { id: "x", objetivoId: "otro", fecha: "2026-12-08", monto: 5_00 },
+    ],
+  };
+  const e = estadoObjetivo(d, "fondo", 540000_00, "2026-12-08");
+  assert.equal(e.juntado, 270000_00);
+  assert.equal(e.falta, 270000_00);
+  assert.equal(e.porcentaje, 50);
+  assert.equal(e.ritmo, 90000_00);
+  assert.equal(e.llegaEn, "2027-03");
+});
+
+test("objetivo sin aportes no tiene ritmo; cumplido llega ya", () => {
+  assert.equal(estadoObjetivo({ aportes: [] }, "f", 100_00, "2026-12-08").llegaEn, null);
+  const cumplido = estadoObjetivo({ aportes: [{ id: "a", objetivoId: "f", fecha: "2026-12-01", monto: 200_00 }] }, "f", 100_00, "2026-12-08");
+  assert.equal(cumplido.porcentaje, 100);
+  assert.equal(cumplido.falta, 0);
+  assert.equal(cumplido.llegaEn, "2026-12");
+});
