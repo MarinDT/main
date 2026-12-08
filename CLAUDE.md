@@ -12,10 +12,20 @@ Nombre provisorio: "main", siempre en minúscula.
 - No dar la razón por defecto: ante cada idea, decir costos, riesgos y alternativas.
 - Nunca guardar números de tarjeta: solo apodo y últimos 4.
 
+## Trazabilidad (obligatoria en cada cambio)
+
+- Código: una rama por tarea, commits claros, `CHANGELOG.md` actualizado y etiqueta `vX.Y.Z` en cada entrega. La versión de `package.json` se ve en el menú de la app.
+- Datos: la tabla `historial` (triggers en Supabase) guarda cada alta, cambio y baja con el antes y el después; se consulta en la app (Menú → Historial de cambios). Toda tabla nueva lleva su trigger `registrar_historial`.
+- Base de datos: cambios solo con migraciones numeradas en `supabase/migrations/` (nunca editar una ya corrida); el usuario las corre en el SQL Editor.
+- Borrar siempre deja rastro en el historial; para cuentas y objetivos, preferir archivar.
+
 ## Stack
 
-Next.js (App Router, `src/`), TypeScript, Tailwind. Datos en Supabase (por conectar). Deploy en Vercel (por conectar).
+Next.js (App Router, `src/`), TypeScript, Tailwind. Datos en Supabase, deploy en Vercel (rama main).
 Notion es una integración opcional con sincronización, nunca la fuente de verdad.
+
+- Cálculo puro y con pruebas en `src/lib/` (`npm test`). Pantallas en `src/app/(app)/`, que cargan todo con `datos.tsx`.
+- Modo demo solo para programar: con `npm run dev` y la cookie `main_demo=1`, la app usa datos de ejemplo (`src/lib/demo.ts`) y no guarda nada. En producción no existe.
 
 ## Diseño (fase 0, cerrada)
 
@@ -38,8 +48,12 @@ Maquetas: https://claude.ai/artifact/GrPitrWiP5e9wGEyi9WkrE (fila D = entrada e 
 - Se descartó el código por mail porque Supabase exige un servidor de correo propio (SMTP) para editar las plantillas, y el link mágico en el iPhone abre Safari y no la app instalada.
 - Pendiente: passkeys (Face ID) cuando dejen de estar en beta en Supabase; SMTP con dominio propio antes de vender (Fase 4).
 
-## Orden de construcción (Fase 1)
+## Fase 1 (v0.3.0, construida)
 
-1. Tarjetas y cuentas → 2. Nuevo gasto (con cuotas) → 3. Inicio. Con esto ya se empieza a usar en el iPhone.
-4. Calendario → 5. Ingresos → 6. Simulador de cuotas → 7. Objetivos → atajo del iPhone para cargar rápido → tips cortos con los números del usuario.
-El cálculo de cuotas y resúmenes lleva pruebas automáticas antes de cualquier pantalla.
+Todas las pantallas de las maquetas: entrada, inicio, nuevo gasto, tarjetas y cuentas, movimientos, ingresos y suscripciones, objetivos, simulador, calendario (.ics en `/cal/[token]`), historial, atajo del iPhone (`/?nuevo=1&monto=…&desc=…`) y consejos con los números del usuario.
+Decisiones tomadas al construir:
+- Lo comprado con tarjeta (en cuotas o un pago) cuenta el mes en que vence el resumen; lo pagado con una cuenta, el día del gasto.
+- Un resumen vencido sin marcar pagado aparece en "Próximos" hasta 7 días; más atrás se da por pagado.
+- Las suscripciones se restan aparte: no se cargan también como gasto.
+- Los ingresos "que se repiten" no se cargan solos: el mes siguiente aparecen con "Ya lo cobré".
+Pendiente: confirmar con un resumen real que una compra el día del cierre entra en ese resumen.
