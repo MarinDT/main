@@ -7,6 +7,12 @@ import { supabaseConfigurado, supabaseKey, supabaseUrl } from "@/lib/supabase/co
 export async function proxy(request: NextRequest) {
   const enEntrar = request.nextUrl.pathname.startsWith("/entrar");
 
+  // Solo al programar (npm run dev): modo demo con datos de ejemplo para revisar
+  // pantallas sin tocar datos reales. En producción esta línea no existe.
+  if (process.env.NODE_ENV === "development" && request.cookies.get("main_demo")?.value === "1") {
+    return NextResponse.next();
+  }
+
   // Sin datos de conexión no hay forma de verificar a nadie: la app queda cerrada.
   if (!supabaseConfigurado()) {
     return enEntrar ? NextResponse.next() : NextResponse.redirect(new URL("/entrar", request.url));
@@ -39,7 +45,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Todo menos archivos estáticos, íconos y el manifest (el iPhone los pide sin sesión).
-    "/((?!_next/static|_next/image|icon|apple-icon|manifest.webmanifest|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)",
+    // Todo menos archivos estáticos, íconos y el manifest (el iPhone los pide sin sesión),
+    // y el calendario /cal/..., que se protege con su propio link privado.
+    "/((?!_next/static|_next/image|icon|apple-icon|manifest.webmanifest|favicon.ico|cal/|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)",
   ],
 };

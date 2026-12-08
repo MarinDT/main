@@ -58,13 +58,52 @@ body {
   animation: arco 1.8s cubic-bezier(0.6, 0, 0.15, 1) both;
 }
 
+@keyframes fundido { from { opacity: 0; } to { opacity: 1; } }
+@keyframes subirHoja { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes crecer { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes crecerX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes volar {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate(var(--vx), var(--vy)) scale(0.3); opacity: 0; }
+}
+@keyframes avisoAnim {
+  0% { opacity: 0; transform: translate(-50%, 10px); }
+  12%, 82% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -6px); }
+}
+@keyframes pulso { from { transform: scale(0.4); opacity: 0.7; } to { transform: scale(2.2); opacity: 0; } }
+@keyframes destello {
+  0% { opacity: 0; filter: blur(6px); }
+  25%, 75% { opacity: 1; filter: blur(0); }
+  100% { opacity: 0; filter: blur(4px); }
+}
+
+.escena { animation: fundido 1.4s ease both; }
+.quieto * { animation-play-state: paused !important; }
+.hoja { animation: subirHoja 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.cubrir { animation: fundido 0.3s ease both; }
+.aviso { animation: avisoAnim 2.6s ease forwards; transform: translateX(-50%); }
+.barra { transform-origin: bottom; animation: crecer 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; transition: height 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.6s; }
+.barraX { transform-origin: left; animation: crecerX 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.volar { animation: volar 0.85s cubic-bezier(0.5, 0, 0.3, 1) forwards; }
+.pulso { animation: pulso 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; }
+.destello { animation: destello 1.9s ease forwards; }
+
+@layer base {
+  button { cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+  input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
+}
+
 /* Respetar "Reducir movimiento" del sistema */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;
   }
-  .palabra, .aparecer {
+  .aviso { opacity: 1; }
+  .palabra, .aparecer, .destello {
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;

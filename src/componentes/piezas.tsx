@@ -1,0 +1,288 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { FondoSuave } from "./fondo";
+
+// Piezas comunes del diseño: hoja que sube, aviso, interruptor, chips,
+// botón de + y −, y el armazón de las pantallas secundarias.
+
+export function Hoja({ abierta, onCerrar, titulo, extra, children }: {
+  abierta: boolean;
+  onCerrar: () => void;
+  titulo: string;
+  extra?: ReactNode;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    if (!abierta) return;
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [abierta, onCerrar]);
+  if (!abierta) return null;
+  return (
+    <div className="fixed inset-0 z-40">
+      <button aria-label="Cerrar" onClick={onCerrar} className="cubrir absolute inset-0 w-full cursor-default bg-black/50" />
+      <div
+        role="dialog"
+        aria-label={titulo}
+        className="hoja absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] max-w-[440px] flex-col gap-5 overflow-y-auto rounded-t-3xl border-t border-white/10 px-6 pt-3.5"
+        style={{
+          background: "rgba(22,22,21,.86)",
+          backdropFilter: "blur(24px)",
+          WebkitBackdropFilter: "blur(24px)",
+          paddingBottom: "max(28px, env(safe-area-inset-bottom))",
+        }}
+      >
+        <div className="h-1 w-10 flex-none self-center rounded-full bg-texto/25" />
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-[22px] font-normal tracking-[-0.02em]">{titulo}</h2>
+          {extra}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Aviso corto abajo de la pantalla. `decir(texto)` lo muestra 2,6 s. */
+export function useAviso() {
+  const [aviso, setAviso] = useState<{ texto: string; n: number } | null>(null);
+  const t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const decir = useCallback((texto: string) => {
+    clearTimeout(t.current);
+    setAviso((a) => ({ texto, n: (a?.n ?? 0) + 1 }));
+    t.current = setTimeout(() => setAviso(null), 2700);
+  }, []);
+  useEffect(() => () => clearTimeout(t.current), []);
+  const nodo = aviso ? (
+    <div
+      key={aviso.n}
+      role="status"
+      className="aviso fixed left-1/2 z-50 w-max max-w-[330px] rounded-[20px] border border-white/12 px-4 py-2.5 text-center text-[13px]"
+      style={{
+        bottom: "max(108px, calc(env(safe-area-inset-bottom) + 92px))",
+        background: "rgba(22,22,21,.88)",
+        backdropFilter: "blur(16px)",
+        WebkitBackdropFilter: "blur(16px)",
+      }}
+    >
+      {aviso.texto}
+    </div>
+  ) : null;
+  return { decir, aviso: nodo };
+}
+
+export function Interruptor({ prendido, onCambiar, children, sub }: {
+  prendido: boolean;
+  onCambiar: (v: boolean) => void;
+  children: ReactNode;
+  sub?: ReactNode;
+}) {
+  return (
+    <button
+      role="switch"
+      aria-checked={prendido}
+      onClick={() => onCambiar(!prendido)}
+      className="flex min-h-11 w-full items-center justify-between gap-4 py-1 text-left text-[15px]"
+    >
+      <span className="flex flex-col gap-0.5">
+        <span>{children}</span>
+        {sub && <span className="text-xs text-texto-suave">{sub}</span>}
+      </span>
+      <span
+        className="relative h-[26px] w-11 flex-none rounded-full transition-colors"
+        style={{ background: prendido ? "var(--acento)" : "rgba(237,233,225,.2)" }}
+      >
+        <span
+          className="absolute top-[3px] h-5 w-5 rounded-full bg-fondo transition-[left] duration-200"
+          style={{ left: prendido ? 21 : 3 }}
+        />
+      </span>
+    </button>
+  );
+}
+
+export function Chips<T extends string | number>({ opciones, valor, onElegir, acento = false, mono = false, llenar = false }: {
+  opciones: { valor: T; texto: string }[];
+  valor: T;
+  onElegir: (v: T) => void;
+  acento?: boolean;
+  mono?: boolean;
+  llenar?: boolean;
+}) {
+  return (
+    <div className={`flex gap-2 ${llenar ? "" : "flex-wrap"}`}>
+      {opciones.map((o) => {
+        const on = o.valor === valor;
+        return (
+          <button
+            key={String(o.valor)}
+            aria-pressed={on}
+            onClick={() => onElegir(o.valor)}
+            className={`h-9 rounded-full border px-3.5 text-[13px] transition-colors ${llenar ? "flex-1" : ""} ${mono ? "font-mono" : ""}`}
+            style={
+              on
+                ? { background: acento ? "var(--acento)" : "var(--texto)", borderColor: acento ? "var(--acento)" : "var(--texto)", color: "var(--fondo)" }
+                : { background: "transparent", borderColor: "rgba(237,233,225,.22)", color: "var(--texto)" }
+            }
+          >
+            {o.texto}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Selector chico de moneda: ARS / USD. */
+export function SelectorMoneda({ valor, onElegir }: { valor: "ARS" | "USD"; onElegir: (m: "ARS" | "USD") => void }) {
+  return (
+    <div className="flex rounded-full border border-texto/20 p-[3px]">
+      {(["ARS", "USD"] as const).map((m) => (
+        <button
+          key={m}
+          aria-pressed={valor === m}
+          onClick={() => onElegir(m)}
+          className="h-[30px] rounded-full px-3 text-xs"
+          style={valor === m ? { background: "var(--texto)", color: "var(--fondo)" } : { color: "var(--texto-suave)" }}
+        >
+          {m}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Paso({ valor, onCambiar, min = 1, max = 31, etiqueta, acento = false }: {
+  valor: number;
+  onCambiar: (v: number) => void;
+  min?: number;
+  max?: number;
+  etiqueta: string;
+  acento?: boolean;
+}) {
+  const boton = "h-9 w-9 rounded-full border border-texto/22 text-lg";
+  return (
+    <div className="flex items-center gap-0.5">
+      <button aria-label={`${etiqueta}: un día antes`} className={boton} onClick={() => onCambiar(Math.max(min, valor - 1))}>−</button>
+      <span className="w-10 text-center font-mono text-base" style={acento ? { color: "var(--acento)" } : undefined} aria-live="polite">
+        {valor}
+      </span>
+      <button aria-label={`${etiqueta}: un día después`} className={boton} onClick={() => onCambiar(Math.min(max, valor + 1))}>+</button>
+    </div>
+  );
+}
+
+export function Boton({ children, onClick, tipo = "principal", deshabilitado = false, className = "" }: {
+  children: ReactNode;
+  onClick?: () => void;
+  tipo?: "principal" | "secundario" | "acento";
+  deshabilitado?: boolean;
+  className?: string;
+}) {
+  const estilos = {
+    principal: "bg-texto text-fondo font-medium",
+    secundario: "border border-texto/25 bg-fondo/40 text-texto",
+    acento: "border border-acento text-acento",
+  }[tipo];
+  return (
+    <button onClick={onClick} disabled={deshabilitado} className={`h-[52px] rounded-full px-6 text-[15px] disabled:opacity-50 ${estilos} ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+export function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[13px] text-texto-suave">{etiqueta}</span>
+      {children}
+    </label>
+  );
+}
+
+export const estiloInput = "h-[46px] border-0 border-b border-texto/22 bg-transparent p-0 text-[17px] text-texto placeholder:text-[#6F6B64] focus:border-acento focus:outline-none";
+
+export function Rotulo({ children, derecha }: { children: ReactNode; derecha?: ReactNode }) {
+  return (
+    <div className="flex justify-between font-mono text-[11px] tracking-[0.16em] text-texto-suave">
+      <span>{children}</span>
+      {derecha && <span>{derecha}</span>}
+    </div>
+  );
+}
+
+export function Tarjeta({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={`rounded-[18px] border border-white/10 ${className}`}
+      style={{ background: "rgba(22,22,21,.6)", backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)" }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Armazón de las pantallas secundarias: volver, fecha, título y bajada. */
+export function Pantalla({ titulo, bajada, fecha, children }: {
+  titulo: string;
+  bajada?: ReactNode;
+  fecha?: string;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <FondoSuave />
+      <main
+        className="relative mx-auto flex w-full max-w-[440px] flex-col gap-[22px] px-6"
+        style={{ paddingTop: "max(32px, env(safe-area-inset-top))", paddingBottom: "max(48px, env(safe-area-inset-bottom))" }}
+      >
+        <div className="aparecer flex items-center justify-between">
+          <Link href="/?inicio" className="-my-2 flex items-center gap-1 py-2 pr-2 text-sm">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+            Inicio
+          </Link>
+          {fecha && <span className="font-mono text-[11px] tracking-[0.16em] text-texto-suave">{fecha}</span>}
+        </div>
+        <div className="aparecer flex flex-col gap-1.5" style={{ animationDelay: ".05s" }}>
+          <h1 className="text-[30px] font-light leading-[1.1] tracking-[-0.025em]">{titulo}</h1>
+          {bajada && <p className="text-sm text-texto-suave">{bajada}</p>}
+        </div>
+        {children}
+      </main>
+    </>
+  );
+}
+
+/** Número que sube de `desde` a `hasta` en ~1,3 s (o directo si se pide menos movimiento). */
+export function useContador(hasta: number, demora = 0, desde = 0) {
+  const [valor, setValor] = useState(desde);
+  const previo = useRef(desde);
+  useEffect(() => {
+    const inicio = previo.current;
+    previo.current = hasta;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const r = requestAnimationFrame(() => setValor(hasta));
+      return () => cancelAnimationFrame(r);
+    }
+    let raf = 0;
+    const t = setTimeout(() => {
+      const t0 = performance.now();
+      const paso = () => {
+        const p = Math.min(1, (performance.now() - t0) / 1300);
+        setValor(Math.round(inicio + (hasta - inicio) * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) raf = requestAnimationFrame(paso);
+      };
+      raf = requestAnimationFrame(paso);
+    }, demora * 1000);
+    return () => {
+      clearTimeout(t);
+      cancelAnimationFrame(raf);
+    };
+  }, [hasta, demora]);
+  return valor;
+}
