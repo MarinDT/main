@@ -8,6 +8,16 @@ Menú → Historial de cambios).
 Cómo se numera: el primer número sube al salir a la venta; el del medio, con
 cada entrega de pantallas o funciones nuevas; el último, con arreglos.
 
+## 0.7.2 · 09/12/2026 · Franja negra en las pestañas
+
+No hace falta correr ninguna migración.
+
+- La franja negra de abajo en Movimientos, Tarjetas, Calendario y Ahorro la
+  dibuja el propio iPhone (error de iOS 26 con las apps instaladas, todavía
+  abierto en WebKit): deja la app 62 px más corta que la pantalla. No se puede
+  pintar desde main, así que el fondo de esas pantallas ahora se funde a negro
+  abajo, como ya pasaba en el inicio, y el corte no se nota.
+
 ## 0.7.1 · 09/12/2026 · Franja negra abajo en el iPhone
 
 No hace falta correr ninguna migración.

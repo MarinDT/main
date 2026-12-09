@@ -63,7 +63,13 @@ export function Fondo({ escena, borroso, brillo = false }: { escena: Escena; bor
   );
 }
 
-/** Fondo de las pantallas secundarias: luces suaves, sin ilustración. */
+/**
+ * Fondo de las pantallas secundarias: luces suaves, sin ilustración.
+ * Abajo se funde al color base: en iOS 26 el iPhone deja la app instalada más
+ * corta que la pantalla y dibuja él mismo una franja negra abajo (error de
+ * WebKit 301994), que no se puede pintar desde la página. Así no se nota el
+ * corte, como ya pasa en el inicio con la ilustración oscurecida.
+ */
 export function FondoSuave() {
   return (
     <div className="fondo-completo" aria-hidden="true">
@@ -71,10 +77,18 @@ export function FondoSuave() {
         className="absolute inset-0"
         style={{
           background:
-            "radial-gradient(70% 38% at 15% 6%,rgba(226,162,75,.18),transparent 70%),radial-gradient(80% 45% at 100% 52%,rgba(74,96,128,.28),transparent 70%),radial-gradient(90% 40% at 8% 100%,rgba(52,72,60,.32),transparent 70%)",
+            "radial-gradient(70% 38% at 15% 6%,rgba(226,162,75,.18),transparent 70%),radial-gradient(80% 45% at 100% 45%,rgba(74,96,128,.28),transparent 70%)",
         }}
       />
       <Grano />
+      <div
+        className="absolute inset-x-0"
+        style={{
+          top: "calc(var(--alto, 100dvh) - 220px)",
+          height: 340,
+          background: "linear-gradient(to bottom, rgba(12,12,13,0), rgba(12,12,13,.85) 150px, #0c0c0d 220px)",
+        }}
+      />
     </div>
   );
 }
