@@ -8,6 +8,18 @@ Menú → Historial de cambios).
 Cómo se numera: el primer número sube al salir a la venta; el del medio, con
 cada entrega de pantallas o funciones nuevas; el último, con arreglos.
 
+## 0.7.1 · 09/12/2026 · Franja negra abajo en el iPhone
+
+No hace falta correr ninguna migración.
+
+- Arreglo para la franja negra abajo con la app instalada en el iPhone. Es un
+  error de iOS: después de abrir el teclado, la pantalla queda más chica y
+  la barra flota. Ahora, al cerrarse el teclado o al volver a la app, main
+  obliga al iPhone a medir la pantalla de nuevo.
+- El fondo se estira por debajo, para que si queda alguna zona no se vea negra.
+- Un pago de tarjeta sin cuotas cargadas muestra "$ 0" en Movimientos en vez
+  de quedar sin monto.
+
 ## 0.7.0 · 09/12/2026 · Pagar la tarjeta es el gasto
 
 Hay que correr la migración `0004_pagos_con_monto.sql` en el SQL Editor de

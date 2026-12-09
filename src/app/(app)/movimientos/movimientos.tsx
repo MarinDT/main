@@ -140,6 +140,7 @@ export function Movimientos() {
                         </span>
                       </span>
                       <span className="flex flex-none flex-col items-end font-mono text-sm">
+                        {m.ARS === 0 && m.USD === 0 && <span className="text-texto-tenue">$ 0</span>}
                         {(["ARS", "USD"] as const)
                           .filter((k) => m[k] > 0)
                           .map((k) => (

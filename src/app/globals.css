@@ -94,7 +94,9 @@ body {
    100vh quedan cortos (sobra una franja negra abajo); --alto lo mide
    src/componentes/alto-pantalla.tsx con window.innerHeight. */
 .pantalla-completa { position: fixed; top: 0; left: 0; right: 0; height: var(--alto, 100dvh); }
-.fondo-completo { position: fixed; top: 0; left: 0; right: 0; height: max(100lvh, var(--alto, 0px)); }
+/* El fondo se estira 120px de más: si el iPhone deja una zona abajo fuera de
+   la pantalla medida, queda pintada igual en vez de negra. */
+.fondo-completo { position: fixed; top: 0; left: 0; right: 0; height: calc(max(100lvh, var(--alto, 0px)) + 120px); }
 
 @layer base {
   button { cursor: pointer; }
