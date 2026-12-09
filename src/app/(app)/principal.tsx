@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ESCENAS_POR_FRANJA, Fondo } from "@/componentes/fondo";
+import { escenasPara, useEstilo, useFondo } from "@/componentes/fondo";
 import { useAviso, useContador } from "@/componentes/piezas";
 import { consejoDelDia } from "@/lib/consejos";
 import { mesDe } from "@/lib/cuotas";
@@ -15,6 +15,7 @@ import type { PorMoneda } from "@/lib/modelo";
 import { CATEGORIA } from "./categorias";
 import { useInicioVisible } from "./barra";
 import { useDatos } from "./datos";
+import { useBlue } from "./dolar/cotizaciones";
 import { HojaGasto, type GastoGuardado, type GastoInicial } from "./hoja-gasto";
 import { HojaIngreso } from "./ingresos/hojas";
 import { HojaPago, type PagoGuardado } from "./hoja-pago";
@@ -75,7 +76,8 @@ export function Principal() {
     return () => clearTimeout(t);
   }, [pantalla]);
 
-  const escenas = ESCENAS_POR_FRANJA[franja];
+  const [estilo] = useEstilo();
+  const escenas = escenasPara(estilo, franja);
   const escena = escenas[i % escenas.length];
   const frase = frases[i % frases.length];
   const libre = numeros?.delMes.libre.ARS ?? 0;
@@ -123,10 +125,10 @@ export function Principal() {
   }
 
   const borroso = pantalla !== "entrada" || saliendo;
+  useFondo(liberado ? "brillo" : borroso ? "borroso" : "nitido", pantalla === "espera" ? null : escena);
 
   return (
     <>
-      <Fondo escena={escena} borroso={borroso} brillo={!!liberado} />
       {pantalla === "entrada" && numeros && (
         <Entrada
           key={vuelta}
@@ -325,6 +327,9 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
   const { datos } = useDatos();
   const { delMes, mes, dia, diasDelMes, linea, ultimoMesConCuotas, cuotas, pagosDelMes, ahorrado, aPagar } = numeros;
   const libre = useContador(delMes.libre.ARS, 0.3);
+  const hayDolares = delMes.cobrado.USD !== 0 || delMes.libre.USD !== 0;
+  // Solo de referencia: cuánto serían esos dólares en pesos. Nunca se suma al disponible.
+  const blue = useBlue(hayDolares);
   const [descartados, setDescartados] = useState<string[]>([]);
 
   useEffect(() => {
@@ -399,8 +404,15 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
       <div className="aparecer flex flex-col gap-2" style={{ animationDelay: ".2s" }}>
         <span className="text-[13px] text-texto-suave">Disponible para gastar</span>
         <span className="font-mono text-[44px] font-medium leading-none tracking-[-0.03em]">{formatear(libre)}</span>
-        {(delMes.cobrado.USD !== 0 || delMes.libre.USD !== 0) && (
-          <span className="font-mono text-xs text-texto-suave">En dólares: {formatear(delMes.libre.USD, "USD")}</span>
+        {hayDolares && (
+          <span className="font-mono text-xs text-texto-suave">
+            En dólares: {formatear(delMes.libre.USD, "USD")}
+            {blue?.compra && delMes.libre.USD > 0 ? (
+              <Link href="/dolar" className="text-texto-tenue">
+                {" "}· ≈ {formatear(Math.round((delMes.libre.USD * blue.compra) / 100) * 100)} al blue
+              </Link>
+            ) : null}
+          </span>
         )}
         {(aPagar.ARS > 0 || aPagar.USD > 0) && (
           <span className="text-[13px] leading-snug text-texto-suave">
@@ -542,6 +554,16 @@ function FilaPago({ p, cuotas, onPagar }: { p: PagoDelMes; cuotas: CuotaDeGasto[
   );
 }
 
+/**
+ * Guía 50/30/20 (popularizada por Elizabeth Warren): necesidades hasta la
+ * mitad de lo cobrado, gustos hasta un 30% y al menos un 20% al ahorro.
+ */
+const GUIA = {
+  necesidad: { ideal: 50, tope: true },
+  gusto: { ideal: 30, tope: true },
+  ahorro: { ideal: 20, tope: false },
+} as const;
+
 /** En qué se fue la plata del mes: una barra con Necesidad, Gusto y Ahorro sobre lo cobrado; lo que queda es lo libre. */
 function EsteMes({ delMes, ahorrado, destino }: { delMes: NumerosDelMes; ahorrado: PorMoneda; destino: React.RefObject<HTMLAnchorElement | null> }) {
   const c = delMes.porCategoria;
@@ -551,6 +573,8 @@ function EsteMes({ delMes, ahorrado, destino }: { delMes: NumerosDelMes; ahorrad
   // La barra es lo cobrado; si salió más de lo que entró, la barra es lo que salió.
   const base = Math.max(cobrado, salio, 1);
   const pct = (v: number) => Math.round((v / base) * 100);
+  // La guía 50/30/20 solo tiene sentido sobre lo cobrado.
+  const guia = cobrado > 0 && cobrado >= salio;
   if (salio === 0 && cobrado === 0) return null;
   return (
     <div className="aparecer flex flex-col gap-3.5 rounded-[18px] border border-white/10 bg-[rgba(22,22,21,.55)] px-4 pb-3.5 pt-4 backdrop-blur-[16px]" style={{ animationDelay: ".3s" }}>
@@ -559,24 +583,39 @@ function EsteMes({ delMes, ahorrado, destino }: { delMes: NumerosDelMes; ahorrad
           <span>EN QUÉ SE VA</span>
           <span className="tracking-normal">{cobrado > 0 ? `de ${formatear(cobrado)} cobrados ›` : "›"}</span>
         </span>
-        <span className="flex h-3 w-full overflow-hidden rounded-full bg-texto/10" role="img" aria-label={partes.map((x) => `${CATEGORIA[x.k].nombre} ${pct(x.monto)}%`).join(", ")}>
-          {partes.map((x) =>
-            x.monto > 0 ? (
-              <span key={x.k} className="barraX h-full border-r-2 border-[#161615] last:border-r-0" style={{ width: `${(x.monto / base) * 100}%`, background: CATEGORIA[x.k].color }} />
-            ) : null,
-          )}
+        <span className="relative flex">
+          <span className="flex h-3 w-full overflow-hidden rounded-full bg-texto/10" role="img" aria-label={partes.map((x) => `${CATEGORIA[x.k].nombre} ${pct(x.monto)}%`).join(", ")}>
+            {partes.map((x) =>
+              x.monto > 0 ? (
+                <span key={x.k} className="barraX h-full border-r-2 border-[#161615] last:border-r-0" style={{ width: `${(x.monto / base) * 100}%`, background: CATEGORIA[x.k].color }} />
+              ) : null,
+            )}
+          </span>
+          {/* Marcas de la guía 50/30/20: hasta acá necesidades, hasta acá gustos. */}
+          {guia &&
+            [50, 80].map((m) => (
+              <span key={m} className="absolute -bottom-1 -top-1 w-px bg-texto/45" style={{ left: `${m}%` }} aria-hidden="true" />
+            ))}
         </span>
         <span className="grid grid-cols-3 gap-2">
-          {partes.slice(0, 3).map((x) => (
-            <span key={x.k} className="flex flex-col gap-0.5">
-              <span className="flex items-center gap-1.5 text-xs text-texto-suave">
-                <span className="h-2 w-2 rounded-full" style={{ background: CATEGORIA[x.k].color }} />
-                {CATEGORIA[x.k].nombre}
+          {partes.slice(0, 3).map((x) => {
+            const g = GUIA[x.k as keyof typeof GUIA];
+            const p = pct(x.monto);
+            const fuera = guia && (g.tope ? p > g.ideal : p < g.ideal);
+            return (
+              <span key={x.k} className="flex flex-col gap-0.5">
+                <span className="flex items-center gap-1.5 text-xs text-texto-suave">
+                  <span className="h-2 w-2 rounded-full" style={{ background: CATEGORIA[x.k].color }} />
+                  {CATEGORIA[x.k].nombre}
+                </span>
+                <span className="font-mono text-[15px]">{formatear(x.monto)}</span>
+                <span className="font-mono text-[11px] text-texto-tenue">
+                  <span style={fuera && g.tope ? { color: "#E8957A" } : !fuera && guia && !g.tope ? { color: CATEGORIA.ahorro.color } : undefined}>{p}%</span>
+                  {guia && <span> · {g.tope ? "hasta" : "meta"} {g.ideal}%</span>}
+                </span>
               </span>
-              <span className="font-mono text-[15px]">{formatear(x.monto)}</span>
-              <span className="font-mono text-[11px] text-texto-tenue">{pct(x.monto)}%</span>
-            </span>
-          ))}
+            );
+          })}
         </span>
         {c.sin.ARS > 0 && (
           <span className="text-xs text-texto-suave">

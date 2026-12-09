@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { FondoSuave } from "./fondo";
+import { useFondo } from "./fondo";
 
 // Piezas comunes del diseño: hoja que sube, aviso, interruptor, chips,
 // botón de + y −, y el armazón de las pantallas secundarias.
@@ -284,9 +284,9 @@ export function Pantalla({ titulo, bajada, fecha, volver, accion, children }: {
   accion?: ReactNode;
   children: ReactNode;
 }) {
+  useFondo("suave");
   return (
     <>
-      <FondoSuave />
       <main
         className="relative mx-auto flex w-full max-w-[440px] flex-col gap-[22px] px-6"
         // Abajo deja lugar para la barra de secciones.

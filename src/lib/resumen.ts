@@ -161,6 +161,32 @@ export function montoDelPago(p: PagoResumen, cuotas: CuotaDeGasto[]): PorMoneda 
 }
 
 /**
+ * Lo que se gastó (gastos con cuentas + pagos de tarjeta) en un mes, hasta un
+ * día (inclusive). Sirve para comparar con el mes pasado "a esta altura".
+ * Lo que va a Ahorro no cuenta: ahorrar más no es gastar más.
+ */
+export function salioHasta(d: Pick<Datos, "cuentas" | "gastos" | "pagos">, cuotas: CuotaDeGasto[], mes: Mes, dia: number): PorMoneda {
+  const total = cero();
+  const tope = `${mes}-${String(dia).padStart(2, "0")}`;
+  const enRango = (f: Fecha) => f.startsWith(mes) && f <= tope;
+  const tarjetas = new Set(d.cuentas.filter((c) => c.tipo === "tarjeta").map((c) => c.id));
+  for (const g of d.gastos) if (enRango(g.fecha) && !tarjetas.has(g.cuentaId) && g.categoria !== "ahorro") total[g.moneda] += g.monto;
+  for (const p of d.pagos) {
+    if (!enRango(p.fecha)) continue;
+    const m = montoDelPago(p, cuotas);
+    total.ARS += m.ARS;
+    total.USD += m.USD;
+  }
+  return total;
+}
+
+/** Diferencia porcentual redondeada (de `antes` a `ahora`), o null si antes fue cero. */
+export function cambioPorcentual(antes: number, ahora: number): number | null {
+  if (antes <= 0) return null;
+  return Math.round((ahora / antes - 1) * 100);
+}
+
+/**
  * Qué parte de lo comprado en cuotas ya está pagado (0 a 100), o null si no
  * hay compras en cuotas. Una cuota está paga si su resumen se marcó pagado o
  * si ya pasó su vencimiento.

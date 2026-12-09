@@ -5,7 +5,7 @@ import { Boton, Campo, Chips, Hoja, Pantalla, SelectorMoneda, Tarjeta, estiloInp
 import { mesDe, sumarMeses } from "@/lib/cuotas";
 import { fechaEnMes, mesesEntre, nombreMes } from "@/lib/fechas";
 import { formatear, leerMonto, mientrasEscribe, simbolo } from "@/lib/plata";
-import { estadoObjetivo, type EstadoObjetivo } from "@/lib/resumen";
+import { ahorrado, estadoObjetivo, type EstadoObjetivo } from "@/lib/resumen";
 import type { Moneda, Objetivo } from "@/lib/modelo";
 import { useDatos } from "../datos";
 
@@ -19,8 +19,11 @@ export function Objetivos() {
   const activos = datos.objetivos.filter((o) => !o.archivado);
   const archivados = datos.objetivos.filter((o) => o.archivado);
   const estados = new Map(datos.objetivos.map((o) => [o.id, estadoObjetivo(datos, o.id, o.meta, hoy || "2000-01-01")]));
-  const juntado = { ARS: 0, USD: 0 };
-  for (const o of activos) juntado[o.moneda] += estados.get(o.id)!.juntado;
+  // El mismo total que "Ahorrado" en el inicio: aportes a objetivos (también
+  // los archivados) y gastos de Ahorro sin objetivo (un plazo fijo, por ejemplo).
+  const juntado = ahorrado(datos);
+  const sueltos = { ARS: 0, USD: 0 };
+  for (const g of datos.gastos) if (g.categoria === "ahorro") sueltos[g.moneda] += g.monto;
 
   return (
     <Pantalla titulo="Ahorro" bajada="Tus objetivos: lo que estás juntando y cuándo llegás a este ritmo.">
@@ -38,6 +41,15 @@ export function Objetivos() {
               </div>
             )}
           </div>
+          {(sueltos.ARS > 0 || sueltos.USD > 0) && (
+            <span className="-mt-3 text-xs leading-snug text-texto-suave">
+              Incluye{" "}
+              <span className="font-mono text-texto">
+                {[sueltos.ARS > 0 ? formatear(sueltos.ARS) : null, sueltos.USD > 0 ? formatear(sueltos.USD, "USD") : null].filter(Boolean).join(" y ")}
+              </span>{" "}
+              de gastos de Ahorro sin objetivo (están en Movimientos).
+            </span>
+          )}
 
           {activos.length === 0 && (
             <Tarjeta className="px-[18px] py-4 text-[15px] leading-relaxed text-texto-suave">

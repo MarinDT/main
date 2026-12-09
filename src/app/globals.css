@@ -80,7 +80,9 @@ body {
 }
 
 .escena { animation: fundido 1.4s ease both; }
-.quieto * { animation-play-state: paused !important; }
+/* Pausa solo los dibujos de la escena: si pausara también el fundido de
+   .escena, la escena quedaba invisible (opacidad 0) detrás de los datos. */
+.quieto svg * { animation-play-state: paused !important; }
 .hoja { animation: subirHoja 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .cubrir { animation: fundido 0.3s ease both; }
 .aviso { animation: avisoAnim 2.6s ease forwards; transform: translateX(-50%); }

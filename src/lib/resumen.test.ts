@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import {
   ahorrado,
   aPagar,
+  cambioPorcentual,
   comprasEnCuotas,
   estadoObjetivo,
   lineaDeLibertad,
   numerosDelMes,
   porcentajePagado,
   primerVencimiento,
+  salioHasta,
   proximoPago,
   proximos,
   pagosDelMes,
@@ -288,4 +290,16 @@ test("objetivo sin aportes no tiene ritmo; cumplido llega ya", () => {
   assert.equal(cumplido.porcentaje, 100);
   assert.equal(cumplido.falta, 0);
   assert.equal(cumplido.llegaEn, "2026-12");
+});
+
+test("lo que salió hasta un día: cuentas y pagos de tarjeta, no compras con tarjeta", () => {
+  const d = { ...base, pagos: [pagoNov] };
+  const cuotas = todasLasCuotas(d);
+  // Hasta el 3: solo el súper. Hasta el 9: también el pago de la Visa (y el gasto en dólares del 4).
+  assert.deepEqual(salioHasta(d, cuotas, "2026-12", 3), { ARS: 35000_00, USD: 0 });
+  const hasta9 = salioHasta(d, cuotas, "2026-12", 9);
+  assert.equal(hasta9.USD, 2000);
+  assert.ok(hasta9.ARS > 35000_00);
+  assert.equal(cambioPorcentual(100, 88), -12);
+  assert.equal(cambioPorcentual(0, 50), null);
 });

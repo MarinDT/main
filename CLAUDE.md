@@ -34,6 +34,7 @@ Maquetas: https://claude.ai/artifact/GrPitrWiP5e9wGEyi9WkrE (fila D = entrada e 
 - Frases de bienvenida: motivacionales o de poder personal, nunca sobre deudas ni tarjetas.
 - Animación completa solo en la primera apertura del día; tocar salta la animación; respetar "Reducir movimiento".
 - Fondos ilustrados que rotan según la hora; en el inicio se difuminan detrás de los datos.
+- Fondo (v0.8.0): una sola capa en el layout (`FondoApp`); cada pantalla pide su modo con `useFondo` (nítido en la entrada, apenas desenfocado detrás de los datos, más oscuro en las listas). El usuario prefiere San Francisco (lo asocia a éxito personal; le gustan los datos y las ciudades): es el fondo por defecto; Menú → Fondo permite Montañas o Todos. Las escenas nuevas salen de `scripts/fondos.mjs`.
 
 ## Reglas del negocio (Fase 1)
 
@@ -64,4 +65,6 @@ Decisiones tomadas al construir:
 - Navegación (v0.5.0): barra fija abajo (`barra.tsx`) con la casa al medio y Movimientos, Tarjetas | Calendario, Ahorro; el resto en el menú del inicio. El inicio muestra Disponible, Gastos del mes, Ahorrado, botones Gasto/Ingreso, la línea de libertad y una fila por tarjeta. Nunca la lista de gastos del día a día: para eso está Movimientos.
 - Velocidad (v0.6.0): copia de los datos en el dispositivo (`localStorage`, por persona, se borra al salir) para abrir al instante; después se actualiza desde Supabase.
 - Más adelante: subcategorías automáticas por descripción.
+- Dólar (v0.8.0): cotizaciones de DolarApi (pública, sin clave) y la historia de ArgentinaDatos, con copia en el dispositivo. Valores propios, ocultos y país se guardan en `localStorage`. Es solo información: nunca se mezcla con los totales. Acciones y ETF quedaron afuera: las fuentes gratis exigen clave o no permiten leerlas desde el navegador.
+- Movimientos (v0.8.0): buscador en todos los meses, filtros, exportar CSV (`src/lib/exportar.ts`) y comparación con el mes pasado a esta altura sin contar lo ahorrado (`salioHasta`).
 Pendiente: confirmar con un resumen real que una compra el día del cierre entra en ese resumen.

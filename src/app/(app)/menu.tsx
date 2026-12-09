@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Hoja } from "@/componentes/piezas";
+import { ESTILOS, useEstilo } from "@/componentes/fondo";
+import { Chips, Hoja } from "@/componentes/piezas";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
 import { borrarCopias } from "./datos";
 
 // Movimientos, Tarjetas, Calendario y Ahorro están en la barra de abajo.
 const SECCIONES = [
   { href: "/ingresos", titulo: "Ingresos y suscripciones", sub: "Lo que entra y lo que se renueva" },
+  { href: "/dolar", titulo: "Dólar", sub: "Cotizaciones, conversor y brecha" },
   { href: "/simulador", titulo: "¿Y si lo compro?", sub: "Simulá una compra en cuotas" },
   { href: "/historial", titulo: "Historial de cambios", sub: "Cada alta, cambio y baja, con fecha" },
 ];
@@ -17,6 +19,7 @@ const SECCIONES = [
 export function BotonMenu() {
   const [abierto, setAbierto] = useState(false);
   const router = useRouter();
+  const [estilo, elegirEstilo] = useEstilo();
   async function salir() {
     borrarCopias();
     await supabaseNavegador().auth.signOut();
@@ -39,6 +42,10 @@ export function BotonMenu() {
             </Link>
           ))}
         </nav>
+        <div className="flex flex-col gap-2.5">
+          <span className="text-[13px] text-texto-suave">Fondo</span>
+          <Chips opciones={ESTILOS} valor={estilo} onElegir={elegirEstilo} llenar />
+        </div>
         <div className="flex items-center justify-between">
           <span className="font-mono text-[11px] tracking-[0.12em] text-texto-tenue">main v{process.env.NEXT_PUBLIC_VERSION}</span>
           <button onClick={salir} className="h-10 font-mono text-[11px] tracking-[0.16em] text-texto-suave">

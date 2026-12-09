@@ -8,6 +8,41 @@ Menú → Historial de cambios).
 Cómo se numera: el primer número sube al salir a la venta; el del medio, con
 cada entrega de pantallas o funciones nuevas; el último, con arreglos.
 
+## 0.8.0 · 09/12/2026 · San Francisco, dólar y búsqueda
+
+No hace falta correr ninguna migración: todo lo nuevo se guarda en el
+dispositivo (fondo elegido, país y valores propios del dólar) o se calcula.
+
+- Volvió el fondo detrás de los datos. Se había perdido por un error: la pausa
+  de las animaciones del fondo difuminado también frenaba su fundido de
+  entrada, y la escena quedaba invisible.
+- Escenas nuevas, dibujadas para main: San Francisco al atardecer con el Golden
+  Gate, San Francisco de noche (skyline y Bay Bridge) y montañas nevadas al
+  amanecer. Se generan con `node scripts/fondos.mjs`.
+- El fondo ahora se ve en todas las pantallas, apenas desenfocado y más
+  oscuro, con los paneles traslúcidos encima. Es una sola capa para toda la
+  app: al navegar no se vuelve a cargar, solo cambia con una transición.
+- Menú → Fondo: San Francisco (el de siempre), Montañas o Todos.
+- Inicio: "En qué se va" muestra la guía 50/30/20 (necesidades hasta 50%,
+  gustos hasta 30%, ahorro 20% o más), con marcas en la barra.
+- Movimientos: buscador (en todos los meses, sin importar tildes), filtros
+  por categoría, ingresos y tarjetas, cuánto suman las filas filtradas,
+  y "gastaste X% más/menos que el mes pasado a esta altura" (sin contar lo
+  ahorrado).
+- Movimientos → CSV: exporta todos los movimientos (coma como separador y
+  punto decimal, para planillas, pandas o R). En el iPhone abre la hoja de
+  compartir.
+- Nueva sección Dólar (Menú → Dólar): cotizaciones de DolarApi para Argentina
+  (oficial, blue, MEP, CCL, tarjeta, cripto y mayorista, con la brecha contra el
+  oficial), Uruguay, Chile, México, Colombia y Venezuela. Con Editar se pueden
+  cambiar los valores, ocultar los que no interesan y sumar uno propio.
+  Conversor, cuánto valen tus dólares ahorrados y un gráfico de blue y oficial
+  de los últimos 90 días (ArgentinaDatos). Es solo información: nunca se
+  mezcla con los totales.
+- Inicio: al lado de "En dólares", cuánto serían al blue (referencia).
+- Ahorro muestra el mismo total que "Ahorrado" en el inicio: ahora cuenta
+  también los gastos de Ahorro sin objetivo (antes daba un número distinto).
+
 ## 0.7.2 · 09/12/2026 · Franja negra en las pestañas
 
 No hace falta correr ninguna migración.
