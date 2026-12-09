@@ -10,13 +10,14 @@ import { DIAS_CORTOS, diaDeSemana, diaMes, diasEntre, franjaDe, mesCorto, nombre
 import { frases } from "@/lib/frases";
 import { corto, formatear, leerMonto } from "@/lib/plata";
 import type { Gasto } from "@/lib/modelo";
-import type { NumerosDelMes, PagoDelMes } from "@/lib/resumen";
+import { montoDelPago, type CuotaDeGasto, type NumerosDelMes, type PagoDelMes } from "@/lib/resumen";
 import type { PorMoneda } from "@/lib/modelo";
 import { CATEGORIA } from "./categorias";
 import { useInicioVisible } from "./barra";
 import { useDatos } from "./datos";
 import { HojaGasto, type GastoGuardado, type GastoInicial } from "./hoja-gasto";
 import { HojaIngreso } from "./ingresos/hojas";
+import { HojaPago, type PagoGuardado } from "./hoja-pago";
 import { BotonMenu } from "./menu";
 import { useNumeros } from "./numeros";
 
@@ -27,7 +28,7 @@ const CLAVE_SESION = "main.sesion";
 const CLAVE_CONSEJOS = "main.consejosVistos";
 
 export function Principal() {
-  const { listo, hoy, datos, cambiar } = useDatos();
+  const { listo, hoy, datos } = useDatos();
   const numeros = useNumeros();
   const [pantalla, setPantalla] = useState<Pantalla>("espera");
   const [i, setI] = useState(0);
@@ -40,6 +41,7 @@ export function Principal() {
   const [resaltado, setResaltado] = useState<string | null>(null);
   const [liberado, setLiberado] = useState<Gasto[] | null>(null);
   const [hojaIngreso, setHojaIngreso] = useState(false);
+  const [hojaPago, setHojaPago] = useState<PagoDelMes | null>(null);
   const destino = useRef<HTMLAnchorElement>(null);
   const { decir, aviso } = useAviso();
   useInicioVisible(pantalla === "inicio");
@@ -115,22 +117,9 @@ export function Principal() {
     }, 850);
   }
 
-  /** Borra la marca de pagado de un resumen. */
-  function sacarPago(cuentaId: string, periodo: string) {
-    return cambiar((sb) => sb.from("pagos_resumen").delete().eq("cuenta_id", cuentaId).eq("periodo", periodo));
-  }
-
-  async function marcarPagado(p: PagoDelMes) {
-    const periodo = p.resumen.periodo;
-    const err = await cambiar((sb) => sb.from("pagos_resumen").insert({ cuenta_id: p.cuenta.id, periodo }));
-    if (err) return decir(err);
-    if (p.terminan.length > 0) setLiberado(p.terminan);
-    decir(`Resumen de ${p.cuenta.nombre} pagado.`, () => sacarPago(p.cuenta.id, periodo));
-  }
-
-  async function deshacerPago(p: PagoDelMes) {
-    const err = await sacarPago(p.cuenta.id, p.resumen.periodo);
-    decir(err ?? "Listo, quedó sin pagar.");
+  function alPagar(p: PagoDelMes, g: PagoGuardado) {
+    if (g.nuevo && p.terminan.length > 0) setLiberado(p.terminan);
+    decir(g.mensaje, g.deshacer);
   }
 
   const borroso = pantalla !== "entrada" || saliendo;
@@ -171,8 +160,7 @@ export function Principal() {
           onVolver={volverALaEntrada}
           onGasto={() => setHojaGasto({})}
           onIngreso={() => setHojaIngreso(true)}
-          onPagar={marcarPagado}
-          onDeshacer={deshacerPago}
+          onPagar={setHojaPago}
         />
       )}
       {volando && (
@@ -187,6 +175,17 @@ export function Principal() {
       {aviso}
       {hojaGasto && <HojaGasto inicial={hojaGasto.inicial} onCerrar={() => setHojaGasto(null)} onGuardado={alGuardarGasto} />}
       {hojaIngreso && <HojaIngreso onCerrar={() => setHojaIngreso(false)} onGuardado={(texto, _m, deshacer) => decir(texto, deshacer)} />}
+      {hojaPago && (
+        <HojaPago
+          cuenta={hojaPago.cuenta}
+          periodo={hojaPago.resumen.periodo}
+          vencimiento={hojaPago.resumen.vencimiento}
+          sugerido={hojaPago.total}
+          pago={hojaPago.pago}
+          onCerrar={() => setHojaPago(null)}
+          onGuardado={(g) => alPagar(hojaPago, g)}
+        />
+      )}
       {liberado && <UnoMenos gastos={liberado} onSeguir={() => setLiberado(null)} />}
     </>
   );
@@ -312,7 +311,7 @@ function Entrada(p: {
 
 type Numeros = NonNullable<ReturnType<typeof useNumeros>>;
 
-function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, onGasto, onIngreso, onPagar, onDeshacer }: {
+function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, onGasto, onIngreso, onPagar }: {
   frase: string;
   numeros: Numeros;
   destino: React.RefObject<HTMLAnchorElement | null>;
@@ -321,11 +320,10 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
   onVolver: () => void;
   onGasto: () => void;
   onIngreso: () => void;
-  onPagar: (p: PagoDelMes) => Promise<void>;
-  onDeshacer: (p: PagoDelMes) => Promise<void>;
+  onPagar: (p: PagoDelMes) => void;
 }) {
   const { datos } = useDatos();
-  const { delMes, mes, dia, diasDelMes, linea, ultimoMesConCuotas, cuotas, pagosDelMes, ahorrado } = numeros;
+  const { delMes, mes, dia, diasDelMes, linea, ultimoMesConCuotas, cuotas, pagosDelMes, ahorrado, aPagar } = numeros;
   const libre = useContador(delMes.libre.ARS, 0.3);
   const [descartados, setDescartados] = useState<string[]>([]);
 
@@ -344,10 +342,11 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
         dia,
         diasDelMes,
         cobrado: delMes.cobrado.ARS,
-        libre: delMes.libre.ARS,
-        tarjetas: delMes.tarjetas.ARS,
+        // Para los consejos, lo libre ya descontando las tarjetas que faltan pagar.
+        libre: delMes.libre.ARS - aPagar.ARS,
+        tarjetas: linea[0].total.ARS,
         suscripciones: delMes.suscripciones.ARS,
-        tarjetasProximoMes: numeros.proximoMes.tarjetas.ARS,
+        tarjetasProximoMes: linea[1].total.ARS,
         libreDeCuotasEn: ultimoMesConCuotas,
         tieneFondoDeEmergencia: datos.objetivos.some((o) => !o.archivado && /emergencia/i.test(o.nombre)),
         cantidadObjetivos: datos.objetivos.filter((o) => !o.archivado).length,
@@ -355,7 +354,7 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
       semilla,
       descartados,
     );
-  }, [numeros, descartados, dia, diasDelMes, delMes, ultimoMesConCuotas, datos.objetivos]);
+  }, [numeros, descartados, dia, diasDelMes, delMes, aPagar, linea, ultimoMesConCuotas, datos.objetivos]);
 
   function descartar(id: string) {
     const ids = [...descartados, id];
@@ -403,6 +402,20 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
         {(delMes.cobrado.USD !== 0 || delMes.libre.USD !== 0) && (
           <span className="font-mono text-xs text-texto-suave">En dólares: {formatear(delMes.libre.USD, "USD")}</span>
         )}
+        {(aPagar.ARS > 0 || aPagar.USD > 0) && (
+          <span className="text-[13px] leading-snug text-texto-suave">
+            Falta pagar{" "}
+            <span className="font-mono text-texto">
+              {[aPagar.ARS > 0 ? formatear(aPagar.ARS) : null, aPagar.USD > 0 ? formatear(aPagar.USD, "USD") : null].filter(Boolean).join(" + ")}
+            </span>{" "}
+            de tarjetas
+            {aPagar.ARS > 0 && (
+              <>
+                {" "}· te quedarían <span className="font-mono text-texto">{formatear(delMes.libre.ARS - aPagar.ARS)}</span>
+              </>
+            )}
+          </span>
+        )}
         {delMes.cobrado.ARS === 0 && tieneCuentas && (
           <button onClick={onIngreso} className="self-start text-left text-sm text-acento">
             Cargá lo que cobraste este mes para ver tu disponible real →
@@ -436,7 +449,7 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
         <div className="aparecer flex flex-col" style={{ animationDelay: ".35s" }}>
           <span className="mb-1 font-mono text-[11px] tracking-[0.16em] text-texto-suave">TARJETAS · {nombreMes(mes).toUpperCase()}</span>
           {pagosDelMes.map((p) => (
-            <FilaPago key={p.cuenta.id} p={p} onPagar={onPagar} onDeshacer={onDeshacer} />
+            <FilaPago key={`${p.cuenta.id}-${p.resumen.periodo}`} p={p} cuotas={cuotas} onPagar={onPagar} />
           ))}
         </div>
       )}
@@ -489,48 +502,39 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
   );
 }
 
-/** Una tarjeta en el inicio: qué cuotas pagás este mes, cuánto y el botón para marcarlo pagado. */
-function FilaPago({ p, onPagar, onDeshacer }: {
-  p: PagoDelMes;
-  onPagar: (p: PagoDelMes) => Promise<void>;
-  onDeshacer: (p: PagoDelMes) => Promise<void>;
-}) {
-  const [ocupado, setOcupado] = useState(false);
-  const montos = (["ARS", "USD"] as const).filter((m) => p.total[m] > 0);
+/**
+ * Una tarjeta en el inicio: qué cuotas pagás este mes, cuánto y el botón Pagar,
+ * que abre la hoja de pago (nunca paga de un toque). Pagada, muestra lo que
+ * pagaste y se toca para corregirlo o borrarlo.
+ */
+function FilaPago({ p, cuotas, onPagar }: { p: PagoDelMes; cuotas: CuotaDeGasto[]; onPagar: (p: PagoDelMes) => void }) {
+  const monto = p.pago ? montoDelPago(p.pago, cuotas) : p.total;
+  const texto = (["ARS", "USD"] as const)
+    .filter((m) => monto[m] > 0)
+    .map((m) => formatear(monto[m], m))
+    .join(" + ");
   const detalle = [
     ...p.cuotas.map((c) => `${c.gasto.descripcion ?? "compra"} ${c.numero}/${c.de}`),
     ...(p.sueltas > 0 ? [p.sueltas === 1 ? "1 compra en un pago" : `${p.sueltas} compras en un pago`] : []),
   ].join(" · ");
-  async function correr(fn: () => Promise<void>) {
-    setOcupado(true);
-    await fn();
-    setOcupado(false);
-  }
   return (
     <div className="flex items-center justify-between gap-3 border-b border-white/[.08] py-3">
       <Link href={`/tarjetas/${p.cuenta.id}`} className="flex min-w-0 flex-col gap-[3px]">
         <span className="text-[15px]">{p.cuenta.nombre}</span>
         {detalle && <span className="truncate text-xs text-texto-suave">{detalle}</span>}
         <span className={`text-[11px] ${p.vencido && !p.pagado ? "text-[#E8957A]" : "text-texto-tenue"}`}>
-          {p.vencido ? "venció" : "vence"} {diaMes(p.resumen.vencimiento)}
+          {p.pago ? `pagado el ${diaMes(p.pago.fecha)}` : `${p.vencido ? "venció" : "vence"} ${diaMes(p.resumen.vencimiento)}`}
         </span>
       </Link>
       <div className="flex flex-none flex-col items-end gap-1.5">
-        <span className={`font-mono text-sm ${p.pagado ? "text-texto-tenue line-through" : ""}`}>{montos.map((m) => formatear(p.total[m], m)).join(" + ")}</span>
+        <span className={`font-mono text-sm ${p.pagado ? "text-texto-suave" : ""}`}>{texto}</span>
         {p.pagado ? (
-          <span className="flex items-center gap-2 text-xs">
-            <span style={{ color: CATEGORIA.ahorro.color }}>✓ Pagado</span>
-            <button disabled={ocupado} onClick={() => correr(() => onDeshacer(p))} className="-my-2 py-2 text-[11px] text-texto-tenue underline underline-offset-2 disabled:opacity-50">
-              deshacer
-            </button>
-          </span>
+          <button onClick={() => onPagar(p)} className="-my-1 py-1 text-xs" style={{ color: CATEGORIA.ahorro.color }}>
+            ✓ Pagado ›
+          </button>
         ) : (
-          <button
-            disabled={ocupado}
-            onClick={() => correr(() => onPagar(p))}
-            className="h-8 rounded-full bg-acento px-4 text-xs font-medium text-fondo disabled:opacity-50"
-          >
-            {ocupado ? "…" : "Pagar"}
+          <button onClick={() => onPagar(p)} className="h-8 rounded-full bg-acento px-4 text-xs font-medium text-fondo">
+            Pagar
           </button>
         )}
       </div>

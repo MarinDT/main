@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Boton, Chips, Hoja, Interruptor, Paso, SelectorMoneda, estiloInput } from "@/componentes/piezas";
+import { Boton, BotonBorrar, Chips, Hoja, Interruptor, Paso, SelectorMoneda, estiloInput } from "@/componentes/piezas";
 import { diaMes, nombreMes, sumarDias } from "@/lib/fechas";
 import { mesDe } from "@/lib/cuotas";
 import { formatear, leerMonto, mientrasEscribe, simbolo } from "@/lib/plata";
@@ -203,7 +203,17 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
   }
 
   return (
-    <Hoja abierta titulo={editar ? "Corregir gasto" : "Nuevo gasto"} onCerrar={onCerrar} extra={<SelectorMoneda valor={moneda} onElegir={setMoneda} />}>
+    <Hoja
+      abierta
+      titulo={editar ? "Corregir gasto" : "Nuevo gasto"}
+      onCerrar={onCerrar}
+      extra={
+        <span className="flex items-center gap-2">
+          {editar && <BotonBorrar onClick={borrar} deshabilitado={guardando} />}
+          <SelectorMoneda valor={moneda} onElegir={setMoneda} />
+        </span>
+      }
+    >
       <label className="flex items-baseline gap-2 border-b border-texto/20 pb-2.5">
         <span className="font-mono text-2xl text-texto-suave">{sim}</span>
         <input
@@ -324,11 +334,6 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
       <Boton onClick={guardar} deshabilitado={guardando}>
         {guardando ? "Guardando…" : editar ? "Guardar cambios" : "Guardar"}
       </Boton>
-      {editar && (
-        <button onClick={borrar} disabled={guardando} className="-mt-2 h-11 text-sm text-[#E8957A]">
-          Borrar gasto
-        </button>
-      )}
     </Hoja>
   );
 }

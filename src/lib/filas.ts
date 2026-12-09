@@ -8,6 +8,13 @@ type Fila = Record<string, any>;
 
 const num = (v: unknown) => Number(v);
 
+/** "YYYY-MM-DD" del día (hora local) de una marca de tiempo. */
+function diaDe(marca: unknown): string {
+  const d = typeof marca === "string" ? new Date(marca) : new Date();
+  const dos = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+}
+
 export const deFila = {
   cuenta: (f: Fila): Cuenta => ({
     id: f.id,
@@ -61,7 +68,14 @@ export const deFila = {
     creado: f.creado ?? "",
   }),
   aporte: (f: Fila): Aporte => ({ id: f.id, objetivoId: f.objetivo_id, fecha: f.fecha, monto: num(f.monto_centavos) }),
-  pago: (f: Fila): PagoResumen => ({ id: f.id, cuentaId: f.cuenta_id, periodo: f.periodo }),
+  pago: (f: Fila): PagoResumen => ({
+    id: f.id,
+    cuentaId: f.cuenta_id,
+    periodo: f.periodo,
+    // Antes de la migración 0004 no hay fecha: se toma el día en que se marcó.
+    fecha: f.fecha ?? diaDe(f.pagado),
+    monto: f.monto_ars == null && f.monto_usd == null ? null : { ARS: num(f.monto_ars ?? 0), USD: num(f.monto_usd ?? 0) },
+  }),
   preferencias: (f: Fila): Preferencias => ({
     calendarioToken: f.calendario_token ?? "",
     calVencimientos: f.cal_vencimientos,

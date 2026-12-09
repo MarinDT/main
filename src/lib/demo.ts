@@ -45,7 +45,11 @@ export function datosDemo(hoy: string): { datos: Datos; preferencias: Preferenci
         { id: "a3", objetivoId: "viaje", fecha: f(-3, 1), monto: 42000 },
         { id: "a4", objetivoId: "notebook", fecha: f(-1, 1), monto: 31000000 },
       ],
-      pagos: [],
+      // Los resúmenes del mes pasado, pagados (el de Visa con intereses).
+      pagos: [
+        { id: "pv", cuentaId: "visa", periodo: sumarMeses(mes, -2), fecha: f(-1, 9), monto: { ARS: 15200000, USD: 0 } },
+        { id: "pm", cuentaId: "master", periodo: sumarMeses(mes, -1), fecha: f(-1, 23), monto: null },
+      ],
     },
     preferencias: {
       calendarioToken: "0".repeat(64),

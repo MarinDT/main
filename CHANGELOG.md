@@ -8,6 +8,27 @@ Menú → Historial de cambios).
 Cómo se numera: el primer número sube al salir a la venta; el del medio, con
 cada entrega de pantallas o funciones nuevas; el último, con arreglos.
 
+## 0.7.0 · 09/12/2026 · Pagar la tarjeta es el gasto
+
+Hay que correr la migración `0004_pagos_con_monto.sql` en el SQL Editor de
+Supabase. Sin ella no se puede pagar una tarjeta (avisa que falta la migración).
+
+- Comprar con tarjeta ahora es solo un registro: no baja el disponible. En
+  Movimientos se ve apagado, con "con tarjeta" y cuándo se paga.
+- Lo que baja el disponible es pagar el resumen: el día que lo pagás y por lo
+  que pagaste. En Movimientos aparece "Pago Visa Galicia" con su monto.
+- Pagar abre una hoja con el total de las cuotas ya puesto. Si el banco cobró
+  otra cosa (intereses, impuestos), lo cambiás. También se elige el día; si
+  ya lo habías pagado, está el botón "El día que venció".
+- Abajo del disponible: "Falta pagar $X de tarjetas · te quedarían $Y", para
+  no gastar de más antes de pagar.
+- Un pago se toca para corregir el monto o el día, o para borrarlo (con
+  Deshacer).
+- Un resumen del mes pasado sin pagar sigue en el inicio hasta 31 días
+  después de vencer, marcado como vencido.
+- Botón Borrar a la vista, arriba en la hoja de cada gasto, ingreso y pago.
+- Los resúmenes se nombran siempre por el mes en que vencen.
+
 ## 0.6.0 · 09/12/2026 · Categorías, pagar sin errores y deshacer
 
 Hay que correr la migración `0003_categorias.sql` en el SQL Editor de

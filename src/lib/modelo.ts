@@ -77,6 +77,10 @@ export interface PagoResumen {
   id: string;
   cuentaId: string;
   periodo: Mes;
+  /** El día que se pagó: ese día baja el disponible. */
+  fecha: Fecha;
+  /** Lo que se pagó, o null = la suma de las cuotas del resumen (pagos de antes de la v0.7.0). */
+  monto: PorMoneda | null;
 }
 
 export interface Preferencias {

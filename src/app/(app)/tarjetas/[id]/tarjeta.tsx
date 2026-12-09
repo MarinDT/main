@@ -4,13 +4,14 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Pantalla, Rotulo, Tarjeta, useAviso } from "@/componentes/piezas";
-import { mesDe, resumenDelPeriodo, sumarMeses } from "@/lib/cuotas";
+import { mesDe, resumenDelPeriodo, sumarMeses, type Resumen } from "@/lib/cuotas";
 import { DIAS_CORTOS, diaDeSemana, diaMes, diasEntre, mesCorto, nombreMes } from "@/lib/fechas";
 import { formatear } from "@/lib/plata";
-import { comprasEnCuotas, contenidoDelResumen, proximoPago, resumenPagado, tarjetaDe } from "@/lib/resumen";
-import type { Gasto } from "@/lib/modelo";
+import { comprasEnCuotas, contenidoDelResumen, montoDelPago, pagoDe, proximoPago, tarjetaDe } from "@/lib/resumen";
+import type { Gasto, PagoResumen, PorMoneda } from "@/lib/modelo";
 import { useDatos } from "../../datos";
 import { HojaGasto } from "../../hoja-gasto";
+import { HojaPago } from "../../hoja-pago";
 import { useNumeros } from "../../numeros";
 import { CLAVE_AVISO, HojaCuenta } from "../hoja-cuenta";
 import { LineaDeTarjeta } from "../linea";
@@ -22,12 +23,13 @@ const volver = { href: "/tarjetas", texto: "Tarjetas" };
 export function PaginaTarjeta() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { datos, hoy, listo, cambiar } = useDatos();
+  const { datos, hoy, listo } = useDatos();
   const numeros = useNumeros();
   const { decir, aviso } = useAviso();
   const [editando, setEditando] = useState(false);
   const [gasto, setGasto] = useState<Gasto | null>(null);
-  const t = datos.cuentas.find((c) => c.id === id && c.tipo === "tarjeta");
+  const [pagando, setPagando] = useState<{ r: Resumen; total: PorMoneda; pago: PagoResumen | null } | null>(null);
+  const t =datos.cuentas.find((c) => c.id === id && c.tipo === "tarjeta");
 
   if (!listo) return <Pantalla titulo="" volver={volver}>{null}</Pantalla>;
   if (!t) {
@@ -55,20 +57,12 @@ export function PaginaTarjeta() {
   const resumenes = tj
     ? [-2, -1, 0, 1]
         .map((i) => resumenDelPeriodo(tj, sumarMeses(mesDe(hoy), i)))
-        .map((r) => ({ r, total: contenidoDelResumen(cuotas, t.id, r.periodo).total, pagado: resumenPagado(datos, t.id, r.periodo) }))
-        .filter((x) => x.total.ARS > 0 || x.total.USD > 0 || x.pagado)
+        .map((r) => ({ r, total: contenidoDelResumen(cuotas, t.id, r.periodo).total, pago: pagoDe(datos, t.id, r.periodo) }))
+        .filter((x) => x.total.ARS > 0 || x.total.USD > 0 || x.pago)
         // Solo resúmenes ya cerrados (se pueden pagar) y que vencieron hace menos de 45 días.
         .filter((x) => x.r.cierre <= hoy && diasEntre(x.r.vencimiento, hoy) <= 45)
         .slice(-3)
     : [];
-
-  async function alternarPago(periodo: string, pagado: boolean) {
-    const marcar = () => cambiar((sb) => sb.from("pagos_resumen").insert({ cuenta_id: t!.id, periodo }));
-    const sacar = () => cambiar((sb) => sb.from("pagos_resumen").delete().eq("cuenta_id", t!.id).eq("periodo", periodo));
-    const err = await (pagado ? sacar() : marcar());
-    if (err) return decir(err);
-    decir(pagado ? "Quedó sin pagar." : "Marcado como pagado.", pagado ? marcar : sacar);
-  }
 
   return (
     <Pantalla
@@ -84,7 +78,7 @@ export function PaginaTarjeta() {
       <Tarjeta className="aparecer flex flex-col gap-4 px-[18px] pb-4 pt-[18px]">
         {pago ? (
           <div className="flex flex-col gap-1">
-            <Rotulo>{pago.vencido ? "VENCIÓ Y NO ESTÁ MARCADO PAGADO" : "PRÓXIMO VENCIMIENTO"}</Rotulo>
+            <Rotulo>{pago.vencido ? "VENCIÓ Y NO ESTÁ PAGADO" : "PRÓXIMO VENCIMIENTO"}</Rotulo>
             <div className="flex items-baseline justify-between gap-3">
               <span className={`text-[22px] font-light ${pago.vencido ? "text-[#E8957A]" : ""}`}>{fechaLarga(pago.resumen.vencimiento)}</span>
               <span className="flex flex-col items-end font-mono text-[22px] font-medium">
@@ -110,26 +104,28 @@ export function PaginaTarjeta() {
       {resumenes.length > 0 && (
         <div className="aparecer flex flex-col" style={{ animationDelay: ".08s" }}>
           <Rotulo>PAGOS</Rotulo>
-          {resumenes.map(({ r, total, pagado }) => (
-            <div key={r.periodo} className="flex items-center justify-between gap-3 border-b border-white/[.08] py-2.5">
-              <span className="flex flex-col gap-0.5">
-                <span className="text-sm">Resumen de {nombreMes(mesDe(r.vencimiento))}</span>
-                <span className="text-[11px] text-texto-tenue">
-                  {r.vencimiento < hoy ? "venció" : "vence"} {diaMes(r.vencimiento)} ·{" "}
-                  {(["ARS", "USD"] as const).filter((m) => total[m] > 0).map((m) => formatear(total[m], m)).join(" + ") || "$ 0"}
+          {resumenes.map(({ r, total, pago: p }) => {
+            const monto = p ? montoDelPago(p, cuotas) : total;
+            return (
+              <div key={r.periodo} className="flex items-center justify-between gap-3 border-b border-white/[.08] py-2.5">
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-sm">Resumen de {nombreMes(mesDe(r.vencimiento))}</span>
+                  <span className="text-[11px] text-texto-tenue">
+                    {p ? `pagado el ${diaMes(p.fecha)}` : `${r.vencimiento < hoy ? "venció" : "vence"} ${diaMes(r.vencimiento)}`} ·{" "}
+                    {(["ARS", "USD"] as const).filter((m) => monto[m] > 0).map((m) => formatear(monto[m], m)).join(" + ") || "$ 0"}
+                  </span>
                 </span>
-              </span>
-              <button
-                onClick={() => alternarPago(r.periodo, pagado)}
-                aria-pressed={pagado}
-                className="h-8 flex-none rounded-full border px-3 text-xs"
-                style={pagado ? { borderColor: "#8DBF9B", color: "#8DBF9B" } : { borderColor: "rgba(237,233,225,.25)", color: "var(--texto-suave)" }}
-              >
-                {pagado ? "✓ Pagado" : "Sin pagar"}
-              </button>
-            </div>
-          ))}
-          <span className="pt-2 text-[11px] text-texto-tenue">Tocá el estado para cambiarlo. Marcar pagado no descuenta plata: solo te lo saca de pendientes.</span>
+                <button
+                  onClick={() => setPagando({ r, total, pago: p })}
+                  className="h-8 flex-none rounded-full border px-3 text-xs"
+                  style={p ? { borderColor: "#8DBF9B", color: "#8DBF9B" } : { borderColor: "var(--acento)", background: "var(--acento)", color: "var(--fondo)" }}
+                >
+                  {p ? "✓ Pagado ›" : "Pagar"}
+                </button>
+              </div>
+            );
+          })}
+          <span className="pt-2 text-[11px] text-texto-tenue">Pagar baja tu disponible del mes en que pagás. Tocá un pago para corregir el monto o borrarlo.</span>
         </div>
       )}
 
@@ -166,6 +162,17 @@ export function PaginaTarjeta() {
         />
       )}
       {gasto && <HojaGasto editar={gasto} onCerrar={() => setGasto(null)} onGuardado={(g) => decir(g.mensaje, g.deshacer)} />}
+      {pagando && (
+        <HojaPago
+          cuenta={t}
+          periodo={pagando.r.periodo}
+          vencimiento={pagando.r.vencimiento}
+          sugerido={pagando.total}
+          pago={pagando.pago}
+          onCerrar={() => setPagando(null)}
+          onGuardado={(g) => decir(g.mensaje, g.deshacer)}
+        />
+      )}
       {aviso}
     </Pantalla>
   );

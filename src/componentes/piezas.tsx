@@ -56,6 +56,22 @@ export function Hoja({ abierta, onCerrar, titulo, extra, children }: {
   );
 }
 
+/** Botón de borrar para el encabezado de una hoja: a la vista, con tacho y texto. */
+export function BotonBorrar({ onClick, deshabilitado = false }: { onClick: () => void; deshabilitado?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={deshabilitado}
+      className="flex h-9 flex-none items-center gap-1.5 rounded-full border border-[#E8957A]/45 px-3 text-[13px] text-[#E8957A] disabled:opacity-50"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+      </svg>
+      Borrar
+    </button>
+  );
+}
+
 type Deshacer = () => Promise<string | null>;
 
 /**

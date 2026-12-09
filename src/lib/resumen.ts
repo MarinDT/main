@@ -2,15 +2,17 @@
 // libertad, próximos vencimientos y compras que se terminan de pagar.
 //
 // Reglas (ver CLAUDE.md):
-// - Libre = cobrado del mes − suscripciones − tarjetas que vencen ese mes − gastos
-//   del mes − aportes a objetivos del mes (desde la v0.6.0, el ahorro sale del disponible).
-// - Lo que se compra con tarjeta (en cuotas o en un pago) cuenta el mes en que
-//   vence el resumen. Lo que se paga con una cuenta cuenta el día del gasto.
+// - Libre = cobrado del mes − suscripciones − tarjetas pagadas en el mes − gastos
+//   con cuentas del mes − aportes a objetivos del mes.
+// - Comprar con tarjeta (en cuotas o en un pago) es solo un registro. Lo que baja
+//   el disponible es el pago del resumen: el día que se paga y por lo que se pagó
+//   (desde la v0.7.0). Lo que todavía falta pagar se muestra aparte ("a pagar").
+// - Lo que se paga con una cuenta cuenta el día del gasto.
 // - Pesos y dólares van siempre por separado.
 
 import { mesDe, planDeCuotas, resumenDelPeriodo, sumarMeses, type Cuota, type Resumen, type Tarjeta } from "./cuotas.ts";
 import { diasEntre, fechaEnMes, sumarDias } from "./fechas.ts";
-import { cero, type Categoria, type Cuenta, type Datos, type Fecha, type Gasto, type Mes, type Moneda, type PorMoneda } from "./modelo.ts";
+import { cero, type Categoria, type Cuenta, type Datos, type Fecha, type Gasto, type Mes, type Moneda, type PagoResumen, type PorMoneda } from "./modelo.ts";
 
 export function tarjetaDe(c: Cuenta): Tarjeta | null {
   if (c.tipo !== "tarjeta" || c.diaCierre == null || c.diaVencimiento == null) return null;
@@ -67,11 +69,28 @@ export function numerosDelMes(d: Datos, mes: Mes, cuotas: CuotaDeGasto[] = todas
     porCategoria[s.categoria][s.moneda] += s.monto;
   }
 
+  // Tarjetas: lo pagado en el mes. Se reparte entre categorías según las cuotas
+  // del resumen; si se pagó otro monto (intereses, impuestos), en proporción.
   const tarjetas = cero();
-  for (const c of cuotas) {
-    if (mesDe(c.resumen.vencimiento) !== mes) continue;
-    tarjetas[c.moneda] += c.monto;
-    porCategoria[c.gasto.categoria ?? "sin"][c.moneda] += c.monto;
+  for (const p of d.pagos) {
+    if (mesDe(p.fecha) !== mes) continue;
+    const { total, porCategoria: partes } = categoriasDelResumen(cuotas, p.cuentaId, p.periodo);
+    const pagado = p.monto ?? total;
+    for (const m of ["ARS", "USD"] as Moneda[]) {
+      if (pagado[m] === 0) continue;
+      tarjetas[m] += pagado[m];
+      if (total[m] === 0) {
+        porCategoria.sin[m] += pagado[m];
+        continue;
+      }
+      let repartido = 0;
+      const cats = (Object.keys(partes) as (Categoria | "sin")[]).filter((k) => partes[k][m] !== 0);
+      cats.forEach((k, i) => {
+        const parte = i === cats.length - 1 ? pagado[m] - repartido : Math.round((partes[k][m] * pagado[m]) / total[m]);
+        porCategoria[k][m] += parte;
+        repartido += parte;
+      });
+    }
   }
 
   const gastado = cero();
@@ -118,6 +137,27 @@ export function ultimoMesConCuotas(cuotas: CuotaDeGasto[], moneda: Moneda = "ARS
 
 export function resumenPagado(d: Pick<Datos, "pagos">, cuentaId: string, periodo: Mes): boolean {
   return d.pagos.some((p) => p.cuentaId === cuentaId && p.periodo === periodo);
+}
+
+export function pagoDe(d: Pick<Datos, "pagos">, cuentaId: string, periodo: Mes): PagoResumen | null {
+  return d.pagos.find((p) => p.cuentaId === cuentaId && p.periodo === periodo) ?? null;
+}
+
+/** Lo que entra en un resumen, separado por la categoría de cada compra. */
+export function categoriasDelResumen(cuotas: CuotaDeGasto[], cuentaId: string, periodo: Mes) {
+  const total = cero();
+  const porCategoria: PorCategoria = { necesidad: cero(), gusto: cero(), ahorro: cero(), sin: cero() };
+  for (const c of cuotas) {
+    if (c.cuenta.id !== cuentaId || c.resumen.periodo !== periodo) continue;
+    total[c.moneda] += c.monto;
+    porCategoria[c.gasto.categoria ?? "sin"][c.moneda] += c.monto;
+  }
+  return { total, porCategoria };
+}
+
+/** Lo que se pagó de un resumen: el monto cargado o, si no hay, la suma de sus cuotas. */
+export function montoDelPago(p: PagoResumen, cuotas: CuotaDeGasto[]): PorMoneda {
+  return p.monto ?? categoriasDelResumen(cuotas, p.cuentaId, p.periodo).total;
 }
 
 /**
@@ -253,6 +293,8 @@ export interface PagoDelMes {
   resumen: Resumen;
   total: PorMoneda;
   pagado: boolean;
+  /** El pago cargado, si ya se pagó. */
+  pago: PagoResumen | null;
   /** Ya pasó el vencimiento. */
   vencido: boolean;
   /** Las cuotas que entran en este resumen ("la heladera 3/9"). */
@@ -265,8 +307,9 @@ export interface PagoDelMes {
 
 /**
  * Lo que hay que pagar de cada tarjeta este mes: el resumen que vence en el
- * mes de hoy. Siempre el mismo hasta que cambia el mes, pagado o no, así marcar
- * pagado dos veces no puede tocar el resumen del mes siguiente.
+ * mes de hoy (siempre el mismo hasta que cambia el mes, pagado o no), más uno
+ * del mes anterior que venció hace hasta 31 días y no se pagó: como la tarjeta
+ * descuenta al pagarla, no puede quedar olvidado.
  */
 export function pagosDelMes(d: Pick<Datos, "cuentas" | "pagos">, cuotas: CuotaDeGasto[], hoy: Fecha): PagoDelMes[] {
   const mesHoy = mesDe(hoy);
@@ -276,7 +319,10 @@ export function pagosDelMes(d: Pick<Datos, "cuentas" | "pagos">, cuotas: CuotaDe
     if (!t || cuenta.archivada) continue;
     for (let i = -2; i <= 1; i++) {
       const resumen = resumenDelPeriodo(t, sumarMeses(mesHoy, i));
-      if (mesDe(resumen.vencimiento) !== mesHoy) continue;
+      const pago = pagoDe(d, cuenta.id, resumen.periodo);
+      const delMes = mesDe(resumen.vencimiento) === mesHoy;
+      const atrasado = !pago && resumen.vencimiento < hoy && diasEntre(resumen.vencimiento, hoy) <= 31;
+      if (!delMes && !atrasado) continue;
       const total = cero();
       const lista: PagoDelMes["cuotas"] = [];
       const terminan: Gasto[] = [];
@@ -293,7 +339,8 @@ export function pagosDelMes(d: Pick<Datos, "cuentas" | "pagos">, cuotas: CuotaDe
         cuenta,
         resumen,
         total,
-        pagado: resumenPagado(d, cuenta.id, resumen.periodo),
+        pagado: pago !== null,
+        pago,
         vencido: resumen.vencimiento < hoy,
         cuotas: lista,
         sueltas,
@@ -302,6 +349,17 @@ export function pagosDelMes(d: Pick<Datos, "cuentas" | "pagos">, cuotas: CuotaDe
     }
   }
   return salida.sort((a, b) => (a.resumen.vencimiento < b.resumen.vencimiento ? -1 : a.resumen.vencimiento > b.resumen.vencimiento ? 1 : 0));
+}
+
+/** Lo que falta pagar de tarjetas (los resúmenes del mes sin pagar). */
+export function aPagar(pagos: PagoDelMes[]): PorMoneda {
+  const total = cero();
+  for (const p of pagos) {
+    if (p.pagado) continue;
+    total.ARS += p.total.ARS;
+    total.USD += p.total.USD;
+  }
+  return total;
 }
 
 /** Todo lo ahorrado: aportes a objetivos (menos retiros) y gastos con categoría Ahorro, por moneda. */

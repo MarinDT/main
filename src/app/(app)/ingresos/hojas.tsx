@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Boton, Campo, Chips, Hoja, Interruptor, Paso, SelectorMoneda, estiloInput } from "@/componentes/piezas";
+import { Boton, BotonBorrar, Campo, Chips, Hoja, Interruptor, Paso, SelectorMoneda, estiloInput } from "@/componentes/piezas";
 import { sumarDias } from "@/lib/fechas";
 import { leerMonto, mientrasEscribe, simbolo } from "@/lib/plata";
 import type { Categoria, Ingreso, Moneda, Suscripcion } from "@/lib/modelo";
@@ -95,7 +95,17 @@ export function HojaIngreso({ editar, inicial, onCerrar, onGuardado }: {
   }
 
   return (
-    <Hoja abierta onCerrar={onCerrar} titulo={editar ? "Corregir ingreso" : "Nuevo ingreso"} extra={<SelectorMoneda valor={moneda} onElegir={setMoneda} />}>
+    <Hoja
+      abierta
+      onCerrar={onCerrar}
+      titulo={editar ? "Corregir ingreso" : "Nuevo ingreso"}
+      extra={
+        <span className="flex items-center gap-2">
+          {editar && <BotonBorrar onClick={borrar} />}
+          <SelectorMoneda valor={moneda} onElegir={setMoneda} />
+        </span>
+      }
+    >
       <CampoMonto texto={texto} onTexto={setTexto} moneda={moneda} />
       <div className="flex flex-col gap-2">
         <span className="text-[13px] text-texto-suave">Qué es</span>
@@ -128,11 +138,6 @@ export function HojaIngreso({ editar, inicial, onCerrar, onGuardado }: {
       <Boton onClick={guardar} deshabilitado={guardando}>
         {guardando ? "Guardando…" : "Guardar"}
       </Boton>
-      {editar && (
-        <button onClick={borrar} className="-mt-2 h-11 text-sm text-[#E8957A]">
-          Borrar ingreso
-        </button>
-      )}
     </Hoja>
   );
 }

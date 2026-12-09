@@ -51,8 +51,8 @@ export function traducirError(e: { message: string; code?: string }): string {
   if (e.code === "23503") return "No se puede borrar: tiene movimientos cargados. Archivala en su lugar.";
   if (e.code === "23505") return "Eso ya estaba guardado.";
   if (e.code === "23514") return "Algún dato no es válido. Revisá los campos.";
-  // Columna que no existe (por ejemplo, categoria de suscripciones antes de la 0003).
-  if (e.code === "PGRST204" || /column/i.test(m)) return "Falta actualizar la base de datos (migración 0003).";
+  // Columna que no existe: falta correr una migración (0003 categorías, 0004 pagos con monto).
+  if (e.code === "PGRST204" || /column/i.test(m)) return "Falta actualizar la base de datos: corré la última migración en Supabase.";
   if (tablaFaltante(e)) return "Falta actualizar la base de datos (migración 0002).";
   return "No se pudo guardar. Probá de nuevo.";
 }
