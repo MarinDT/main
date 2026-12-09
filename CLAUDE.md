@@ -51,6 +51,8 @@ Maquetas: https://claude.ai/artifact/GrPitrWiP5e9wGEyi9WkrE (fila D = entrada e 
 
 - Mail + contraseña con Supabase Auth. El registro desde la app está apagado: los usuarios se crean desde el panel de Supabase.
 - Se descartó el código por mail porque Supabase exige un servidor de correo propio (SMTP) para editar las plantillas, y el link mágico en el iPhone abre Safari y no la app instalada.
+- Sumar personas (v0.9.0): se crean en Supabase (Authentication → Users → Add user, con "Auto Confirm"); cada uno cambia su contraseña en Menú → Tu cuenta. Los datos quedan separados por RLS, pero el dueño del proyecto de Supabase los puede ver desde el panel: avisarle a quien se sume.
+- Hojas (v0.9.0): "Atrás" las cierra (`useAtrasCierra` en `piezas.tsx`); un link adentro de una hoja va con `replace` y `salirDeLaHoja()`.
 - Pendiente: passkeys (Face ID) cuando dejen de estar en beta en Supabase; SMTP con dominio propio antes de vender (Fase 4).
 
 ## Fase 1 (v0.3.0, construida)

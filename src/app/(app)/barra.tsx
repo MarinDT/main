@@ -100,6 +100,19 @@ export function Barra() {
       className="aparecer pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3"
       style={{ paddingBottom: "max(10px, env(safe-area-inset-bottom))" }}
     >
+      {/* Lo que pasa por detrás de la barra se funde a negro antes del borde de
+          abajo. En iOS 26 el iPhone dibuja una franja negra abajo de la app
+          instalada (error de WebKit 301994) que no se puede pintar: si lo que
+          llega al borde es gris (tarjetas, paneles), la franja se nota. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 -z-10"
+        style={{
+          top: -36,
+          bottom: -120,
+          background: "linear-gradient(to bottom, rgba(12,12,13,0), rgba(12,12,13,.85) 60px, #0c0c0d 110px)",
+        }}
+      />
       <div
         className="pointer-events-auto grid w-full max-w-[416px] grid-cols-5 items-end rounded-[28px] border border-white/10 px-1.5 py-1.5"
         style={{ background: "rgba(22,22,21,.93)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)" }}

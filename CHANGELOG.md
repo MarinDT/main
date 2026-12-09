@@ -8,6 +8,25 @@ Menú → Historial de cambios).
 Cómo se numera: el primer número sube al salir a la venta; el del medio, con
 cada entrega de pantallas o funciones nuevas; el último, con arreglos.
 
+## 0.9.0 · 09/12/2026 · Detalle de los meses y listo para compartir
+
+No hace falta correr ninguna migración.
+
+- Inicio: tocá un mes de la línea de libertad y ves qué pagás de tarjetas ese
+  mes: el total, por tarjeta, cada cuota (cuál es la última) y cuánto suman
+  las tarjetas desde ese mes hasta la última cuota. Tocá de nuevo para cerrar.
+- Franja negra: lo que pasa por detrás de la barra de abajo se funde a negro,
+  y las hojas (editar, cargar) se oscurecen abajo. Así la franja que dibuja el
+  iPhone no corta las tarjetas de Ahorro ni la hoja de editar una tarjeta.
+- "Atrás" cierra la hoja abierta en vez de irse de la pantalla (botón o gesto
+  de volver en Android, flecha del navegador en la compu). Desde el menú, Atrás
+  vuelve al inicio con el menú cerrado.
+- Menú → Tu cuenta: muestra con qué mail entraste y permite cambiar la
+  contraseña. Sirve para sumar personas: se crea el usuario en Supabase con una
+  contraseña provisoria y cada uno pone la suya.
+- En pantallas táctiles, botones y links responden al toque.
+- Los chips del menú (Fondo) ya no se cortan en dos líneas.
+
 ## 0.8.0 · 09/12/2026 · San Francisco, dólar y búsqueda
 
 No hace falta correr ninguna migración: todo lo nuevo se guarda en el

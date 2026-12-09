@@ -5,6 +5,7 @@ import {
   aPagar,
   cambioPorcentual,
   comprasEnCuotas,
+  detalleDelMes,
   estadoObjetivo,
   lineaDeLibertad,
   numerosDelMes,
@@ -302,4 +303,18 @@ test("lo que salió hasta un día: cuentas y pagos de tarjeta, no compras con ta
   assert.ok(hasta9.ARS > 35000_00);
   assert.equal(cambioPorcentual(100, 88), -12);
   assert.equal(cambioPorcentual(0, 50), null);
+});
+test("detalle de un mes de la línea: total, por tarjeta y lo que queda desde ahí", () => {
+  const cuotas = todasLasCuotas(base);
+  const dic = detalleDelMes(cuotas, "2026-12");
+  // Diciembre: última cuota de las zapatillas (10.000).
+  assert.deepEqual(dic.total, { ARS: 10000_00, USD: 0 });
+  assert.equal(dic.tarjetas.length, 1);
+  assert.equal(dic.tarjetas[0].cuenta.id, "visa");
+  assert.equal(dic.ultimas, 1);
+  // Desde diciembre: esa cuota más las 6 de la heladera.
+  assert.deepEqual(dic.desdeAca, { ARS: 10000_00 + 480000_00, USD: 0 });
+  const ene = detalleDelMes(cuotas, "2027-01");
+  assert.deepEqual(ene.total, { ARS: 80000_00, USD: 0 });
+  assert.equal(ene.tarjetas[0].cuotas[0].gasto.id, "heladera");
 });

@@ -125,6 +125,40 @@ export function lineaDeLibertad(cuotas: CuotaDeGasto[], desde: Mes, n = 7): { me
   });
 }
 
+/** Una tarjeta en el detalle de un mes: cuánto vence y qué cuotas lo forman. */
+export interface DetalleTarjeta {
+  cuenta: Cuenta;
+  total: PorMoneda;
+  cuotas: CuotaDeGasto[];
+}
+
+/**
+ * Qué se paga de tarjetas en un mes (según vencimiento): el total, por tarjeta
+ * y con cada cuota, de la más cara a la más barata. También cuánto queda
+ * comprometido desde ese mes en adelante, para tener una visión de lo que viene.
+ */
+export function detalleDelMes(cuotas: CuotaDeGasto[], mes: Mes): { total: PorMoneda; tarjetas: DetalleTarjeta[]; desdeAca: PorMoneda; ultimas: number } {
+  const total = cero();
+  const desdeAca = cero();
+  const porCuenta = new Map<string, DetalleTarjeta>();
+  let ultimas = 0;
+  for (const c of cuotas) {
+    const m = mesDe(c.resumen.vencimiento);
+    if (m >= mes) desdeAca[c.moneda] += c.monto;
+    if (m !== mes) continue;
+    total[c.moneda] += c.monto;
+    if (c.de > 1 && c.numero === c.de) ultimas++;
+    const t = porCuenta.get(c.cuenta.id) ?? { cuenta: c.cuenta, total: cero(), cuotas: [] };
+    t.total[c.moneda] += c.monto;
+    t.cuotas.push(c);
+    porCuenta.set(c.cuenta.id, t);
+  }
+  const peso = (x: PorMoneda) => x.ARS + x.USD * 1000;
+  const tarjetas = [...porCuenta.values()].sort((a, b) => peso(b.total) - peso(a.total));
+  for (const t of tarjetas) t.cuotas.sort((a, b) => b.monto - a.monto);
+  return { total, tarjetas, desdeAca, ultimas };
+}
+
 /** El último mes con cuotas por pagar (según vencimiento), o null si no hay. */
 export function ultimoMesConCuotas(cuotas: CuotaDeGasto[], moneda: Moneda = "ARS"): Mes | null {
   let ultimo: Mes | null = null;

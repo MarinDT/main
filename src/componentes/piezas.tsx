@@ -8,6 +8,65 @@ import { useFondo } from "./fondo";
 // Piezas comunes del diseño: hoja que sube, aviso, interruptor, chips,
 // botón de + y −, y el armazón de las pantallas secundarias.
 
+// ---------- "Atrás" cierra la hoja ----------
+// En Android (botón o gesto de volver) y en la compu (flecha del navegador),
+// volver con una hoja abierta tiene que cerrar la hoja, no irse de la
+// pantalla y perder lo que se estaba cargando. Al abrir se suma una entrada al
+// historial con la misma dirección; volver la saca y cierra la hoja. Si la hoja
+// se cierra de otra forma (Guardar, la cruz, tocar afuera), se saca la entrada.
+
+let secuencia = 0;
+let atrasPendiente: ReturnType<typeof setTimeout> | null = null;
+let saliendo = false;
+
+/**
+ * Para un link adentro de una hoja (el menú): se va a otra pantalla
+ * reemplazando la entrada de la hoja (usar con `<Link replace>`), así después
+ * "Atrás" vuelve directo a la pantalla de antes.
+ */
+export function salirDeLaHoja() {
+  saliendo = true;
+}
+
+function useAtrasCierra(abierta: boolean, onCerrar: () => void) {
+  const cerrar = useRef(onCerrar);
+  useEffect(() => {
+    cerrar.current = onCerrar;
+  });
+  useEffect(() => {
+    if (!abierta) return;
+    const id = ++secuencia;
+    // Si otra hoja recién se cerró y todavía no sacó su entrada, se reusa
+    // (pasa al cambiar de una hoja a otra, y con el doble montaje de desarrollo).
+    if (atrasPendiente) {
+      clearTimeout(atrasPendiente);
+      atrasPendiente = null;
+      window.history.replaceState({ __hoja: id }, "");
+    } else {
+      window.history.pushState({ __hoja: id }, "");
+    }
+    let porAtras = false;
+    const alVolver = () => {
+      if ((window.history.state as { __hoja?: number } | null)?.__hoja === id) return;
+      porAtras = true;
+      cerrar.current();
+    };
+    window.addEventListener("popstate", alVolver);
+    return () => {
+      window.removeEventListener("popstate", alVolver);
+      if (porAtras) return;
+      if (saliendo) {
+        saliendo = false;
+        return;
+      }
+      atrasPendiente = setTimeout(() => {
+        atrasPendiente = null;
+        if ((window.history.state as { __hoja?: number } | null)?.__hoja === id) window.history.back();
+      }, 0);
+    };
+  }, [abierta]);
+}
+
 export function Hoja({ abierta, onCerrar, titulo, extra, children }: {
   abierta: boolean;
   onCerrar: () => void;
@@ -15,6 +74,7 @@ export function Hoja({ abierta, onCerrar, titulo, extra, children }: {
   extra?: ReactNode;
   children: ReactNode;
 }) {
+  useAtrasCierra(abierta, onCerrar);
   useEffect(() => {
     if (!abierta) return;
     const tecla = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
@@ -38,7 +98,9 @@ export function Hoja({ abierta, onCerrar, titulo, extra, children }: {
         aria-label={titulo}
         className="hoja absolute inset-x-0 bottom-0 mx-auto flex max-h-[88%] max-w-[440px] flex-col gap-5 overflow-y-auto [&>*]:flex-none overscroll-contain rounded-t-3xl border-t border-white/10 px-6 pt-3.5"
         style={{
-          background: "rgba(22,22,21,.86)",
+          // Abajo se oscurece hasta el color base: así la franja negra que
+          // dibuja el iPhone debajo (iOS 26) no corta la hoja gris.
+          background: "linear-gradient(to bottom, rgba(22,22,21,.86) calc(100% - 110px), rgba(12,12,13,.98))",
           backdropFilter: "blur(24px)",
           WebkitBackdropFilter: "blur(24px)",
           paddingBottom: "max(28px, env(safe-area-inset-bottom))",
@@ -170,7 +232,7 @@ export function Chips<T extends string | number>({ opciones, valor, onElegir, ac
             key={String(o.valor)}
             aria-pressed={on}
             onClick={() => onElegir(o.valor)}
-            className={`h-9 rounded-full border px-3.5 text-[13px] transition-colors ${llenar ? "flex-1" : ""} ${mono ? "font-mono" : ""}`}
+            className={`h-9 whitespace-nowrap rounded-full border text-[13px] transition-colors ${llenar ? "min-w-0 flex-1 px-2" : "px-3.5"} ${mono ? "font-mono" : ""}`}
             style={
               on
                 ? { background: acento ? "var(--acento)" : "var(--texto)", borderColor: acento ? "var(--acento)" : "var(--texto)", color: "var(--fondo)" }

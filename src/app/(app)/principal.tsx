@@ -9,8 +9,8 @@ import { mesDe } from "@/lib/cuotas";
 import { DIAS_CORTOS, diaDeSemana, diaMes, diasEntre, franjaDe, mesCorto, nombreMes, type Franja } from "@/lib/fechas";
 import { frases } from "@/lib/frases";
 import { corto, formatear, leerMonto } from "@/lib/plata";
-import type { Gasto } from "@/lib/modelo";
-import { montoDelPago, type CuotaDeGasto, type NumerosDelMes, type PagoDelMes } from "@/lib/resumen";
+import type { Gasto, Mes } from "@/lib/modelo";
+import { detalleDelMes, montoDelPago, ultimoMesConCuotas, type CuotaDeGasto, type NumerosDelMes, type PagoDelMes } from "@/lib/resumen";
 import type { PorMoneda } from "@/lib/modelo";
 import { CATEGORIA } from "./categorias";
 import { useInicioVisible } from "./barra";
@@ -331,6 +331,7 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
   // Solo de referencia: cuánto serían esos dólares en pesos. Nunca se suma al disponible.
   const blue = useBlue(hayDolares);
   const [descartados, setDescartados] = useState<string[]>([]);
+  const [mesElegido, setMesElegido] = useState<Mes | null>(null);
 
   useEffect(() => {
     try {
@@ -474,28 +475,46 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
         <div className="grid h-[126px] grid-cols-7 items-end gap-2 border-b border-texto/18">
           {linea.map((l, k) => {
             const alto = Math.round((l.total.ARS / maximo) * 100 * 0.84);
-            const mostrarValor = l.total.ARS > 0 && (k === 0 || l === ultimoConValor);
+            const mostrarValor = l.total.ARS > 0 && (k === 0 || l === ultimoConValor || l.mes === mesElegido);
+            const elegido = l.mes === mesElegido;
+            const apagado = mesElegido !== null && !elegido;
             return (
-              <div key={l.mes} className="flex h-full flex-col items-center justify-end gap-1.5">
-                <span className="font-mono text-[10px] text-texto-suave">{mostrarValor ? corto(l.total.ARS) : ""}</span>
-                <div
-                  className="barra w-full rounded-t-[3px]"
+              <button
+                key={l.mes}
+                onClick={() => setMesElegido(elegido ? null : l.mes)}
+                aria-pressed={elegido}
+                aria-label={`${nombreMes(l.mes)}: ${formatear(l.total.ARS)}${l.total.USD > 0 ? ` y ${formatear(l.total.USD, "USD")}` : ""} de tarjetas. Ver el detalle.`}
+                className="flex h-full flex-col items-center justify-end gap-1.5 transition-opacity duration-300"
+                style={{ opacity: apagado ? 0.45 : 1 }}
+              >
+                <span className={`font-mono text-[10px] ${elegido ? "text-texto" : "text-texto-suave"}`}>{mostrarValor ? corto(l.total.ARS) : ""}</span>
+                <span
+                  className="barra block w-full rounded-t-[3px]"
                   style={{
                     height: Math.max(l.total.ARS > 0 ? 3 : 0, alto),
-                    background: k === 0 ? "var(--acento)" : conResaltado.has(l.mes) ? "rgba(226,162,75,.45)" : "rgba(237,233,225,.16)",
+                    background: k === 0 ? "var(--acento)" : elegido ? "rgba(237,233,225,.7)" : conResaltado.has(l.mes) ? "rgba(226,162,75,.45)" : "rgba(237,233,225,.16)",
                     animationDelay: `${(0.4 + k * 0.08).toFixed(2)}s`,
                   }}
                 />
-              </div>
+              </button>
             );
           })}
         </div>
         <div className="grid grid-cols-7 gap-2 text-center font-mono text-[10px] text-texto-suave">
           {linea.map((l) => (
-            <span key={l.mes}>{mesCorto(l.mes)}</span>
+            <span key={l.mes} className={l.mes === mesElegido ? "text-texto" : ""}>
+              {mesCorto(l.mes)}
+            </span>
           ))}
         </div>
-        <span className="text-sm text-acento">{textoLinea}</span>
+        {mesElegido ? (
+          <DetalleMes key={mesElegido} mes={mesElegido} cuotas={cuotas} esteMes={mes} onCerrar={() => setMesElegido(null)} />
+        ) : (
+          <span className="flex flex-col gap-1">
+            <span className="text-sm text-acento">{textoLinea}</span>
+            {linea.some((l) => l.total.ARS > 0 || l.total.USD > 0) && <span className="text-xs text-texto-tenue">Tocá un mes para ver qué pagás.</span>}
+          </span>
+        )}
       </div>
 
       {consejo && (
@@ -634,6 +653,85 @@ function EsteMes({ delMes, ahorrado, destino }: { delMes: NumerosDelMes; ahorrad
     </div>
   );
 }
+/**
+ * Lo que se paga de tarjetas en un mes de la línea de libertad: el total, por
+ * tarjeta y con cada cuota, y cuánto queda comprometido de ahí en adelante.
+ */
+function DetalleMes({ mes, cuotas, esteMes, onCerrar }: { mes: Mes; cuotas: CuotaDeGasto[]; esteMes: Mes; onCerrar: () => void }) {
+  const { total, tarjetas, desdeAca, ultimas } = detalleDelMes(cuotas, mes);
+  const ultimo = ultimoMesConCuotas(cuotas.filter((c) => mesDe(c.resumen.vencimiento) >= mes));
+  const montos = (x: PorMoneda) =>
+    [x.ARS > 0 || x.USD === 0 ? formatear(x.ARS) : null, x.USD > 0 ? formatear(x.USD, "USD") : null].filter(Boolean).join(" + ");
+  const cantidad = tarjetas.reduce((s, t) => s + t.cuotas.length, 0);
+  const MAX = 4;
+  const caja = useRef<HTMLDivElement>(null);
+  // Si el detalle queda abajo de la pantalla (o detrás de la barra), se acerca solo.
+  useEffect(() => {
+    const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    caja.current?.scrollIntoView({ block: "nearest", behavior: quieto ? "auto" : "smooth" });
+  }, []);
+  return (
+    <div ref={caja} className="aparecer flex scroll-mb-[130px] flex-col gap-3 rounded-[18px] border border-white/10 bg-[rgba(22,22,21,.6)] px-4 pb-3 pt-3.5 backdrop-blur-[16px]" style={{ animationDuration: ".35s" }}>
+      <div className="flex items-start justify-between gap-3">
+        <span className="flex flex-col gap-1">
+          <span className="font-mono text-[11px] tracking-[0.16em] text-texto-suave">
+            {mes === esteMes ? "ESTE MES" : nombreMes(mes).toUpperCase()} · TARJETAS
+          </span>
+          <span className="font-mono text-[26px] font-medium leading-none tracking-[-0.02em]">{montos(total)}</span>
+        </span>
+        <button onClick={onCerrar} aria-label="Cerrar el detalle" className="-mr-2 -mt-1 flex h-9 w-9 flex-none items-center justify-center text-texto-suave">
+          ✕
+        </button>
+      </div>
+      {cantidad === 0 ? (
+        <span className="text-sm text-texto-suave">En {nombreMes(mes)} no vence nada de tarjetas. Todo lo que entra es tuyo.</span>
+      ) : (
+        <>
+          <span className="-mt-1 text-xs text-texto-suave">
+            {cantidad} {cantidad === 1 ? "pago" : "pagos"} en {tarjetas.length} {tarjetas.length === 1 ? "tarjeta" : "tarjetas"}
+            {ultimas > 0 ? ` · ${ultimas === 1 ? "1 compra termina" : `${ultimas} compras terminan`} este mes` : ""}
+          </span>
+          {tarjetas.map((t) => (
+            <div key={t.cuenta.id} className="flex flex-col border-t border-white/[.08] pt-2.5">
+              <Link href={`/tarjetas/${t.cuenta.id}`} className="flex items-baseline justify-between gap-3">
+                <span className="text-[15px]">{t.cuenta.nombre} ›</span>
+                <span className="font-mono text-sm">{montos(t.total)}</span>
+              </Link>
+              {t.cuotas.slice(0, MAX).map((c) => (
+                <span key={`${c.gasto.id}-${c.numero}`} className="flex items-baseline justify-between gap-3 py-[3px] text-xs text-texto-suave">
+                  <span className="min-w-0 truncate">
+                    {c.gasto.descripcion || "Compra"}
+                    <span className="text-texto-tenue">
+                      {c.de > 1 ? ` · ${c.numero}/${c.de}${c.numero === c.de ? " · la última" : ""}` : " · en un pago"}
+                    </span>
+                  </span>
+                  <span className="flex-none font-mono">{formatear(c.monto, c.moneda)}</span>
+                </span>
+              ))}
+              {t.cuotas.length > MAX && (
+                <span className="py-[3px] text-xs text-texto-tenue">
+                  y {t.cuotas.length - MAX} más · <Link href={`/tarjetas/${t.cuenta.id}`} className="text-acento">ver todo</Link>
+                </span>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+      {ultimo && (desdeAca.ARS > 0 || desdeAca.USD > 0) && (
+        <span className="border-t border-white/[.08] pt-2.5 text-xs leading-snug text-texto-suave">
+          {ultimo === mes ? (
+            <>Después de {nombreMes(mes)} no quedan cuotas.</>
+          ) : (
+            <>
+              De {nombreMes(mes)} a {nombreMes(ultimo)} suman <span className="font-mono text-texto">{montos(desdeAca)}</span> en tarjetas.
+            </>
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function UnoMenos({ gastos, onSeguir }: { gastos: Gasto[]; onSeguir: () => void }) {
   const nombres = gastos.map((g) => g.descripcion ?? "una compra en cuotas");
   const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
