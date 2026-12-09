@@ -5,14 +5,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ESCENAS_POR_FRANJA, Fondo } from "@/componentes/fondo";
 import { useAviso, useContador } from "@/componentes/piezas";
 import { consejoDelDia } from "@/lib/consejos";
-import { mesDe, resumenDelPeriodo, sumarMeses } from "@/lib/cuotas";
+import { mesDe } from "@/lib/cuotas";
 import { DIAS_CORTOS, diaDeSemana, diaMes, diasEntre, franjaDe, mesCorto, nombreMes, type Franja } from "@/lib/fechas";
 import { frases } from "@/lib/frases";
 import { corto, formatear, leerMonto } from "@/lib/plata";
 import type { Gasto } from "@/lib/modelo";
-import { tarjetaDe, type Proximo } from "@/lib/resumen";
+import type { RecordatorioDeTarjeta } from "@/lib/resumen";
+import { useInicioVisible } from "./barra";
 import { useDatos } from "./datos";
 import { HojaGasto, type GastoGuardado, type GastoInicial } from "./hoja-gasto";
+import { HojaIngreso } from "./ingresos/hojas";
 import { BotonMenu } from "./menu";
 import { useNumeros } from "./numeros";
 
@@ -35,8 +37,10 @@ export function Principal() {
   const [volando, setVolando] = useState<{ texto: string; vx: number; vy: number; n: number } | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
   const [liberado, setLiberado] = useState<Gasto[] | null>(null);
-  const anillo = useRef<HTMLDivElement>(null);
+  const [hojaIngreso, setHojaIngreso] = useState(false);
+  const destino = useRef<HTMLAnchorElement>(null);
   const { decir, aviso } = useAviso();
+  useInicioVisible(pantalla === "inicio");
 
   // Al tener los datos: primera apertura del día → entrada completa;
   // si no, la frase sola un momento; si ya se vio en esta sesión, directo al inicio.
@@ -96,7 +100,7 @@ export function Principal() {
 
   function alGuardarGasto(g: GastoGuardado) {
     if (!g.etiqueta) return decir(g.mensaje);
-    const r = anillo.current?.getBoundingClientRect();
+    const r = destino.current?.getBoundingClientRect();
     const origenX = window.innerWidth / 2;
     const origenY = window.innerHeight - 160;
     const vx = r ? r.left + r.width / 2 - origenX : 0;
@@ -109,16 +113,17 @@ export function Principal() {
     }, 850);
   }
 
-  async function marcarPagado(p: Proximo) {
-    if (!p.cuenta || !p.periodo) return;
-    const err = await cambiar((sb) => sb.from("pagos_resumen").insert({ cuenta_id: p.cuenta!.id, periodo: p.periodo }));
+  async function marcarPagado(r: RecordatorioDeTarjeta) {
+    if (!r.pago) return;
+    const periodo = r.pago.resumen.periodo;
+    const err = await cambiar((sb) => sb.from("pagos_resumen").insert({ cuenta_id: r.cuenta.id, periodo }));
     if (err) return decir(err);
-    if (p.terminan && p.terminan.length > 0) setLiberado(p.terminan);
-    else decir(`Resumen de ${p.nombre} pagado.`);
+    if (r.terminan.length > 0) setLiberado(r.terminan);
+    else decir(`Resumen de ${r.cuenta.nombre} pagado.`);
   }
 
-  async function desmarcarPagado(p: Proximo) {
-    const pago = datos.pagos.find((x) => x.cuentaId === p.cuenta?.id && x.periodo === p.periodo);
+  async function deshacerPago(r: RecordatorioDeTarjeta) {
+    const pago = datos.pagos.find((x) => x.cuentaId === r.cuenta.id && x.periodo === r.recienPagado?.periodo);
     if (!pago) return;
     const err = await cambiar((sb) => sb.from("pagos_resumen").delete().eq("id", pago.id));
     decir(err ?? "Listo, quedó sin pagar.");
@@ -156,25 +161,15 @@ export function Principal() {
         <Inicio
           frase={frase}
           numeros={numeros}
-          anillo={anillo}
+          destino={destino}
           resaltado={resaltado}
           tieneCuentas={datos.cuentas.length > 0}
           onVolver={volverALaEntrada}
+          onGasto={() => setHojaGasto({})}
+          onIngreso={() => setHojaIngreso(true)}
           onPagar={marcarPagado}
-          onDesmarcar={desmarcarPagado}
+          onDeshacer={deshacerPago}
         />
-      )}
-      {pantalla === "inicio" && (
-        <button
-          aria-label="Registrar gasto"
-          onClick={() => setHojaGasto({})}
-          className="aparecer fixed z-30 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-texto text-fondo shadow-[0_8px_30px_rgba(0,0,0,.4)]"
-          style={{ right: "max(24px, calc(50vw - 196px))", bottom: "max(32px, env(safe-area-inset-bottom))", animationDelay: ".5s" }}
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </button>
       )}
       {volando && (
         <div
@@ -187,6 +182,7 @@ export function Principal() {
       )}
       {aviso}
       {hojaGasto && <HojaGasto inicial={hojaGasto.inicial} onCerrar={() => setHojaGasto(null)} onGuardado={alGuardarGasto} />}
+      {hojaIngreso && <HojaIngreso onCerrar={() => setHojaIngreso(false)} onGuardado={(texto) => decir(texto)} />}
       {liberado && <UnoMenos gastos={liberado} onSeguir={() => setLiberado(null)} />}
     </>
   );
@@ -312,21 +308,26 @@ function Entrada(p: {
 
 type Numeros = NonNullable<ReturnType<typeof useNumeros>>;
 
-function Inicio({ frase, numeros, anillo, resaltado, tieneCuentas, onVolver, onPagar, onDesmarcar }: {
+function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, onGasto, onIngreso, onPagar, onDeshacer }: {
   frase: string;
   numeros: Numeros;
-  anillo: React.RefObject<HTMLDivElement | null>;
+  destino: React.RefObject<HTMLAnchorElement | null>;
   resaltado: string | null;
   tieneCuentas: boolean;
   onVolver: () => void;
-  onPagar: (p: Proximo) => void;
-  onDesmarcar: (p: Proximo) => void;
+  onGasto: () => void;
+  onIngreso: () => void;
+  onPagar: (r: RecordatorioDeTarjeta) => Promise<void>;
+  onDeshacer: (r: RecordatorioDeTarjeta) => void;
 }) {
   const { datos } = useDatos();
-  const { delMes, mes, dia, diasDelMes, linea, pagado, ultimoMesConCuotas, cuotas } = numeros;
+  const { delMes, mes, dia, diasDelMes, linea, ultimoMesConCuotas, cuotas, recordatorios, ahorrado } = numeros;
   const libre = useContador(delMes.libre.ARS, 0.3);
-  const pct = pagado ?? 100;
-  const largo = 207.3;
+  // Todo lo que se paga este mes: tarjetas que vencen, suscripciones y lo pagado con cuentas.
+  const gastos = {
+    ARS: delMes.tarjetas.ARS + delMes.suscripciones.ARS + delMes.gastado.ARS,
+    USD: delMes.tarjetas.USD + delMes.suscripciones.USD + delMes.gastado.USD,
+  };
   const [descartados, setDescartados] = useState<string[]>([]);
 
   useEffect(() => {
@@ -376,12 +377,12 @@ function Inicio({ frase, numeros, anillo, resaltado, tieneCuentas, onVolver, onP
         ? `En ${nombreMes(ultimoMesConCuotas)} pagás la última cuota.`
         : `En ${nombreMes(linea[linea.length - 1].mes)} te quedan solo ${formatear(linea[linea.length - 1].total.ARS)} comprometidos.`;
 
-  const lista = numeros.proximos.slice(0, 5);
+  const tile = "flex flex-col gap-1 rounded-[18px] border border-white/10 bg-[rgba(22,22,21,.55)] px-4 py-3.5 backdrop-blur-[16px]";
 
   return (
     <main
       className="relative mx-auto flex min-h-dvh w-full max-w-[440px] flex-col gap-[26px] px-6"
-      style={{ paddingTop: "max(32px, env(safe-area-inset-top))", paddingBottom: "calc(max(32px, env(safe-area-inset-bottom)) + 84px)" }}
+      style={{ paddingTop: "max(32px, env(safe-area-inset-top))", paddingBottom: "calc(max(16px, env(safe-area-inset-bottom)) + 108px)" }}
     >
       <div className="aparecer flex items-center justify-between">
         <button onClick={onVolver} aria-label="Volver a la entrada" className="-my-2 py-2 pr-2 font-mono text-sm font-medium tracking-[0.24em]">
@@ -399,41 +400,50 @@ function Inicio({ frase, numeros, anillo, resaltado, tieneCuentas, onVolver, onP
         {frase}
       </p>
 
-      <div className="aparecer flex items-center gap-5" style={{ animationDelay: ".2s" }}>
-        <div ref={anillo} className="relative h-20 w-20 flex-none">
-          <svg width="80" height="80" viewBox="0 0 76 76" aria-hidden="true">
-            <circle cx="38" cy="38" r="33" fill="none" stroke="rgba(237,233,225,.14)" strokeWidth="2" />
-            <circle
-              className="arco"
-              cx="38"
-              cy="38"
-              r="33"
-              fill="none"
-              stroke="var(--acento)"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeDasharray={largo}
-              transform="rotate(-90 38 38)"
-              style={{ ["--largo" as string]: largo, strokeDashoffset: largo * (1 - pct / 100), transition: "stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1)", animationDelay: ".3s" }}
-            />
-          </svg>
-          <span className="absolute inset-0 flex items-center justify-center font-mono text-sm">{pagado === null ? "—" : `${pct}%`}</span>
-        </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-[13px] text-texto-suave">Libre para gastar</span>
-          <span className="font-mono text-[34px] font-medium leading-none tracking-[-0.03em]">{formatear(libre)}</span>
-          <span className="text-xs text-texto-suave">{pagado === null ? "Sin compras en cuotas" : `${pct}% de tus cuotas ya están pagas`}</span>
-          {(delMes.cobrado.USD !== 0 || delMes.libre.USD !== 0) && (
-            <span className="font-mono text-xs text-texto-suave">En dólares: {formatear(delMes.libre.USD, "USD")}</span>
-          )}
-        </div>
+      <div className="aparecer flex flex-col gap-2" style={{ animationDelay: ".2s" }}>
+        <span className="text-[13px] text-texto-suave">Disponible para gastar</span>
+        <span className="font-mono text-[44px] font-medium leading-none tracking-[-0.03em]">{formatear(libre)}</span>
+        {(delMes.cobrado.USD !== 0 || delMes.libre.USD !== 0) && (
+          <span className="font-mono text-xs text-texto-suave">En dólares: {formatear(delMes.libre.USD, "USD")}</span>
+        )}
+        {delMes.cobrado.ARS === 0 && tieneCuentas && (
+          <button onClick={onIngreso} className="self-start text-left text-sm text-acento">
+            Cargá lo que cobraste este mes para ver tu disponible real →
+          </button>
+        )}
       </div>
 
-      {delMes.cobrado.ARS === 0 && tieneCuentas && (
-        <Link href="/ingresos" className="aparecer -mt-2 text-sm text-acento" style={{ animationDelay: ".25s" }}>
-          Cargá lo que cobraste este mes para ver tu libre real →
+      <div className="aparecer -mt-1 grid grid-cols-2 gap-2.5" style={{ animationDelay: ".25s" }}>
+        <Link ref={destino} href="/movimientos" className={tile}>
+          <span className="flex justify-between text-xs text-texto-suave">
+            Gastos del mes <span aria-hidden="true">›</span>
+          </span>
+          <span className="font-mono text-lg">{formatear(gastos.ARS)}</span>
+          {gastos.USD !== 0 && <span className="font-mono text-xs text-texto-suave">{formatear(gastos.USD, "USD")}</span>}
         </Link>
-      )}
+        <Link href="/objetivos" className={tile}>
+          <span className="flex justify-between text-xs text-texto-suave">
+            Ahorrado <span aria-hidden="true">›</span>
+          </span>
+          <span className="font-mono text-lg">{formatear(ahorrado.ARS)}</span>
+          {ahorrado.USD !== 0 && <span className="font-mono text-xs text-texto-suave">{formatear(ahorrado.USD, "USD")}</span>}
+        </Link>
+      </div>
+
+      <div className="aparecer flex gap-2.5" style={{ animationDelay: ".3s" }}>
+        <button onClick={onGasto} className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-texto text-[15px] font-medium text-fondo">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M5 12h14" />
+          </svg>
+          Gasto
+        </button>
+        <button onClick={onIngreso} className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-full border border-texto/25 bg-fondo/40 text-[15px]">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Ingreso
+        </button>
+      </div>
 
       <div className="aparecer flex flex-col gap-3" style={{ animationDelay: ".3s" }}>
         <div className="flex justify-between font-mono text-[11px] tracking-[0.16em] text-texto-suave">
@@ -467,92 +477,87 @@ function Inicio({ frase, numeros, anillo, resaltado, tieneCuentas, onVolver, onP
         <span className="text-sm text-acento">{textoLinea}</span>
       </div>
 
-      <div className="aparecer flex flex-col" style={{ animationDelay: ".4s" }}>
-        <span className="mb-2.5 font-mono text-[11px] tracking-[0.16em] text-texto-suave">PRÓXIMOS</span>
-        {!tieneCuentas && (
-          <Link href="/tarjetas" className="rounded-2xl border border-acento/40 px-4 py-3.5 text-[15px] leading-snug">
-            Empezá cargando tus tarjetas y cuentas: con el cierre y el vencimiento armo todo lo demás. <span className="text-acento">→</span>
-          </Link>
-        )}
-        {tieneCuentas && lista.length === 0 && <span className="text-sm text-texto-suave">Nada en los próximos 35 días.</span>}
-        {lista.map((p) => (
-          <FilaProximo key={`${p.tipo}-${p.fecha}-${p.nombre}`} p={p} onPagar={onPagar} onDesmarcar={onDesmarcar} />
-        ))}
-      </div>
+      {(!tieneCuentas || recordatorios.length > 0) && (
+        <div className="aparecer flex flex-col" style={{ animationDelay: ".4s" }}>
+          <span className="mb-1 font-mono text-[11px] tracking-[0.16em] text-texto-suave">TARJETAS</span>
+          {!tieneCuentas && (
+            <Link href="/tarjetas" className="mt-1.5 rounded-2xl border border-acento/40 px-4 py-3.5 text-[15px] leading-snug">
+              Empezá cargando tus tarjetas y cuentas: con el cierre y el vencimiento armo todo lo demás. <span className="text-acento">→</span>
+            </Link>
+          )}
+          {recordatorios.map((r) => (
+            <FilaTarjeta key={r.cuenta.id} r={r} onPagar={onPagar} onDeshacer={onDeshacer} />
+          ))}
+        </div>
+      )}
 
       {consejo && (
-        <div className="aparecer flex flex-col gap-2 rounded-[18px] border border-white/10 bg-[rgba(22,22,21,.55)] p-4 backdrop-blur-[16px]" style={{ animationDelay: ".5s" }}>
+        <div className="aparecer flex flex-col gap-1.5 rounded-[18px] border border-white/10 bg-[rgba(22,22,21,.45)] px-4 py-3.5 backdrop-blur-[16px]" style={{ animationDelay: ".5s" }}>
           <div className="flex items-start justify-between gap-3">
-            <span className="font-mono text-[11px] tracking-[0.16em] text-acento">CONSEJO</span>
+            <span className="font-mono text-[10px] tracking-[0.16em] text-acento">CONSEJO</span>
             <button onClick={() => descartar(consejo.id)} className="-m-2 p-2 text-xs text-texto-suave" aria-label="Ver otro consejo">
               Otro
             </button>
           </div>
-          <span className="text-[15px]">{consejo.titulo}</span>
-          <p className="text-[13px] leading-relaxed text-texto-suave">{consejo.texto}</p>
+          <span className="text-sm">{consejo.titulo}</span>
+          <p className="text-xs leading-relaxed text-texto-suave">{consejo.texto}</p>
         </div>
       )}
     </main>
   );
 }
 
-function FilaProximo({ p, onPagar, onDesmarcar }: { p: Proximo; onPagar: (p: Proximo) => void; onDesmarcar: (p: Proximo) => void }) {
+/** Una tarjeta en el inicio: cuándo vence, cuándo cierra y cuánto. Tocando el nombre se abre su página. */
+function FilaTarjeta({ r, onPagar, onDeshacer }: {
+  r: RecordatorioDeTarjeta;
+  onPagar: (r: RecordatorioDeTarjeta) => Promise<void>;
+  onDeshacer: (r: RecordatorioDeTarjeta) => void;
+}) {
   const [ocupado, setOcupado] = useState(false);
-  let titulo = p.nombre;
-  let sub = "";
-  let monto = "—";
-  const acento = p.tipo === "vencimiento" && !p.pagado;
-  if (p.tipo === "vencimiento") {
-    titulo = `Resumen ${p.nombre}`;
-    const partes = [p.vencido ? `Venció ${diaMes(p.fecha)} · ¿ya lo pagaste?` : `Vence ${diaMes(p.fecha)}`];
-    if (p.pagado) partes.push("pagado");
-    else if (p.terminan?.length) {
-      const nombres = p.terminan.map((g) => g.descripcion ?? "una compra");
-      partes.push(`incluye la última cuota de ${nombres.slice(0, 2).join(" y ")}${nombres.length > 2 ? " y más" : ""}`);
-    }
-    sub = partes.join(" · ");
-    monto = [p.total!.ARS > 0 ? formatear(p.total!.ARS) : "", p.total!.USD > 0 ? formatear(p.total!.USD, "USD") : ""].filter(Boolean).join(" + ");
-  } else if (p.tipo === "suscripcion") {
-    sub = `${diaMes(p.fecha)} · se renueva`;
-    monto = formatear(p.monto!, p.moneda);
-  } else {
-    titulo = `Cierre ${p.nombre}`;
-    const t = p.cuenta && tarjetaDe(p.cuenta);
-    const siguiente = t ? resumenDelPeriodo(t, sumarMeses(p.periodo!, 1)) : null;
-    sub = `${diaMes(p.fecha)} · lo que compres después se paga en ${siguiente ? nombreMes(mesDe(siguiente.vencimiento)) : "el resumen siguiente"}`;
-  }
+  const p = r.pago;
+  const montos = p ? (["ARS", "USD"] as const).filter((m) => p.total[m] > 0) : [];
+  // Cierre y vencimiento en el orden en que pasan.
+  const fechas = [
+    { fecha: r.cierre, texto: `cierra ${diaMes(r.cierre)}` },
+    ...(p ? [{ fecha: p.resumen.vencimiento, texto: p.vencido ? `venció ${diaMes(p.resumen.vencimiento)} · ¿ya lo pagaste?` : `vence ${diaMes(p.resumen.vencimiento)}` }] : []),
+  ]
+    .sort((a, b) => (a.fecha < b.fecha ? -1 : 1))
+    .map((f) => f.texto);
+  const nombres = r.terminan.map((g) => g.descripcion ?? "una compra");
   return (
-    <div className="flex gap-4">
-      <div className="flex w-2.5 flex-col items-center">
-        <span className="mt-[5px] h-[9px] w-[9px] rounded-full" style={{ background: acento ? "var(--acento)" : "var(--texto-tenue)" }} />
-        <span className="w-px flex-1 bg-texto/18" />
-      </div>
-      <div className="flex flex-1 justify-between gap-3 pb-4">
-        <div className="flex min-w-0 flex-col gap-[3px]">
-          <span className="text-[15px]">{titulo}</span>
-          <span className="text-xs text-texto-suave">{sub}</span>
-        </div>
-        <div className="flex flex-none flex-col items-end gap-1.5">
-          <span className="font-mono text-sm">{monto}</span>
-          {p.tipo === "vencimiento" && !p.pagado && (
-            <button
-              disabled={ocupado}
-              onClick={async () => {
-                setOcupado(true);
-                await onPagar(p);
-                setOcupado(false);
-              }}
-              className="h-7 rounded-full border border-acento px-3 text-xs text-acento disabled:opacity-50"
-            >
-              Marcar pagado
-            </button>
-          )}
-          {p.tipo === "vencimiento" && p.pagado && (
-            <button onClick={() => onDesmarcar(p)} className="text-[11px] text-texto-tenue">
-              Deshacer
-            </button>
-          )}
-        </div>
+    <div className="flex items-center justify-between gap-3 border-b border-white/[.08] py-3">
+      <Link href={`/tarjetas/${r.cuenta.id}`} className="flex min-w-0 flex-col gap-[3px]">
+        <span className="text-[15px]">{r.cuenta.nombre}</span>
+        <span className={`text-xs ${p?.vencido ? "text-[#E8957A]" : "text-texto-suave"}`}>{fechas.join(" · ")}</span>
+        {montos.length > 0 && nombres.length > 0 && (
+          <span className="text-xs text-acento">
+            Última cuota de {nombres.slice(0, 2).join(" y ")}
+            {nombres.length > 2 ? " y más" : ""}
+          </span>
+        )}
+      </Link>
+      <div className="flex flex-none flex-col items-end gap-1.5">
+        <span className="font-mono text-sm">
+          {montos.length === 0 ? <span className="text-texto-tenue">nada por pagar</span> : montos.map((m) => formatear(p!.total[m], m)).join(" + ")}
+        </span>
+        {montos.length > 0 && (
+          <button
+            disabled={ocupado}
+            onClick={async () => {
+              setOcupado(true);
+              await onPagar(r);
+              setOcupado(false);
+            }}
+            className="h-7 rounded-full border border-acento px-3 text-xs text-acento disabled:opacity-50"
+          >
+            Marcar pagado
+          </button>
+        )}
+        {r.recienPagado && (
+          <button onClick={() => onDeshacer(r)} className="text-[11px] text-texto-tenue">
+            Deshacer el pago del {diaMes(r.recienPagado.vencimiento)}
+          </button>
+        )}
       </div>
     </div>
   );

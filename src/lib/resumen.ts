@@ -7,7 +7,7 @@
 //   vence el resumen. Lo que se paga con una cuenta cuenta el día del gasto.
 // - Pesos y dólares van siempre por separado.
 
-import { mesDe, planDeCuotas, resumenDelPeriodo, sumarMeses, type Cuota, type Resumen, type Tarjeta } from "./cuotas.ts";
+import { mesDe, planDeCuotas, resumenDeCompra, resumenDelPeriodo, sumarMeses, type Cuota, type Resumen, type Tarjeta } from "./cuotas.ts";
 import { diasEntre, fechaEnMes, sumarDias } from "./fechas.ts";
 import { cero, type Cuenta, type Datos, type Fecha, type Gasto, type Mes, type Moneda, type PorMoneda } from "./modelo.ts";
 
@@ -215,6 +215,48 @@ export function proximoPago(d: Pick<Datos, "pagos">, cuotas: CuotaDeGasto[], cue
     return { resumen: r, total, vencido };
   }
   return null;
+}
+
+export interface RecordatorioDeTarjeta {
+  cuenta: Cuenta;
+  /** Lo próximo a pagar (puede venir en cero). */
+  pago: ProximoPago | null;
+  /** El próximo cierre: lo que se compre después entra en el resumen siguiente. */
+  cierre: Fecha;
+  /** Compras que terminan de pagarse en ese resumen. */
+  terminan: Gasto[];
+  /** El resumen anterior, si se marcó pagado y venció hace poco: para poder deshacerlo. */
+  recienPagado: Resumen | null;
+}
+
+/** Una fila por tarjeta para el inicio: cuándo cierra, cuándo vence y cuánto. Las que vencen antes, primero. */
+export function recordatoriosDeTarjetas(d: Pick<Datos, "cuentas" | "pagos">, cuotas: CuotaDeGasto[], hoy: Fecha): RecordatorioDeTarjeta[] {
+  const salida: RecordatorioDeTarjeta[] = [];
+  for (const cuenta of d.cuentas) {
+    const t = tarjetaDe(cuenta);
+    if (!t || cuenta.archivada) continue;
+    const pago = proximoPago(d, cuotas, cuenta, hoy);
+    const terminan = pago ? contenidoDelResumen(cuotas, cuenta.id, pago.resumen.periodo).terminan : [];
+    let recienPagado: Resumen | null = null;
+    if (pago) {
+      const anterior = resumenDelPeriodo(t, sumarMeses(pago.resumen.periodo, -1));
+      if (resumenPagado(d, cuenta.id, anterior.periodo) && diasEntre(anterior.vencimiento, hoy) <= 7) recienPagado = anterior;
+    }
+    salida.push({ cuenta, pago, cierre: resumenDeCompra(t, hoy).cierre, terminan, recienPagado });
+  }
+  const clave = (r: RecordatorioDeTarjeta) => r.pago?.resumen.vencimiento ?? "9999";
+  return salida.sort((a, b) => (clave(a) < clave(b) ? -1 : clave(a) > clave(b) ? 1 : 0));
+}
+
+/** Todo lo juntado en objetivos (aportes menos retiros), por moneda. */
+export function ahorrado(d: Pick<Datos, "objetivos" | "aportes">): PorMoneda {
+  const moneda = new Map(d.objetivos.map((o) => [o.id, o.moneda]));
+  const total = cero();
+  for (const a of d.aportes) {
+    const m = moneda.get(a.objetivoId);
+    if (m) total[m] += a.monto;
+  }
+  return total;
 }
 
 export interface CompraEnCuotas {

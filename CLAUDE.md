@@ -53,8 +53,10 @@ Maquetas: https://claude.ai/artifact/GrPitrWiP5e9wGEyi9WkrE (fila D = entrada e 
 Todas las pantallas de las maquetas: entrada, inicio, nuevo gasto, tarjetas y cuentas, movimientos, ingresos y suscripciones, objetivos, simulador, calendario (.ics en `/cal/[token]`), historial, atajo del iPhone (`/?nuevo=1&monto=…&desc=…`) y consejos con los números del usuario.
 Decisiones tomadas al construir:
 - Lo comprado con tarjeta (en cuotas o un pago) cuenta el mes en que vence el resumen; lo pagado con una cuenta, el día del gasto.
-- Un resumen vencido sin marcar pagado aparece en "Próximos" hasta 7 días; más atrás se da por pagado.
+- Un resumen vencido sin marcar pagado sigue en el recordatorio de su tarjeta hasta 7 días; más atrás se da por pagado.
 - Las suscripciones se restan aparte: no se cargan también como gasto.
 - Los ingresos "que se repiten" no se cargan solos: el mes siguiente aparecen con "Ya lo cobré".
 - Menos información a la vista (v0.4.0): las listas muestran lo esencial y el detalle va en su propia página; la configuración, detrás de un botón Editar. Cada tarjeta tiene su página (`/tarjetas/[id]`) con el próximo vencimiento y sus compras en cuotas, que se tocan para corregir.
+- Navegación (v0.5.0): barra fija abajo (`barra.tsx`) con la casa al medio y Movimientos, Tarjetas | Calendario, Ahorro; el resto en el menú del inicio. El inicio muestra Disponible, Gastos del mes, Ahorrado, botones Gasto/Ingreso, la línea de libertad y una fila por tarjeta. Nunca la lista de gastos del día a día: para eso está Movimientos.
+- Próxima entrega (v0.6.0): tres categorías, Gusto, Necesidad y Ahorro. Ahorro sale del disponible y suma a Ahorrado (cambia la regla del libre). Subcategorías automáticas por descripción, más adelante.
 Pendiente: confirmar con un resumen real que una compra el día del cierre entra en ese resumen.

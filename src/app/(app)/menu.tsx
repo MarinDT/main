@@ -6,13 +6,10 @@ import { useState } from "react";
 import { Hoja } from "@/componentes/piezas";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
 
+// Movimientos, Tarjetas, Calendario y Ahorro están en la barra de abajo.
 const SECCIONES = [
-  { href: "/movimientos", titulo: "Movimientos", sub: "Todo lo que cargaste, mes por mes" },
-  { href: "/tarjetas", titulo: "Tarjetas y cuentas", sub: "Cierres, vencimientos y cuentas" },
   { href: "/ingresos", titulo: "Ingresos y suscripciones", sub: "Lo que entra y lo que se renueva" },
-  { href: "/objetivos", titulo: "Objetivos", sub: "Lo que estás juntando" },
   { href: "/simulador", titulo: "¿Y si lo compro?", sub: "Simulá una compra en cuotas" },
-  { href: "/calendario", titulo: "Calendario", sub: "Tus vencimientos en el iPhone o Google" },
   { href: "/historial", titulo: "Historial de cambios", sub: "Cada alta, cambio y baja, con fecha" },
 ];
 

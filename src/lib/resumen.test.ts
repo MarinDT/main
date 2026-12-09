@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  ahorrado,
   comprasEnCuotas,
   estadoObjetivo,
   lineaDeLibertad,
@@ -9,6 +10,7 @@ import {
   primerVencimiento,
   proximoPago,
   proximos,
+  recordatoriosDeTarjetas,
   todasLasCuotas,
   ultimoMesConCuotas,
 } from "./resumen.ts";
@@ -143,6 +145,39 @@ test("compras en cuotas: qué cuota toca y cuánto queda", () => {
   assert.deepEqual(comprasEnCuotas(conPago, cuotas, "visa", "2026-12-08").map((c) => c.gasto.id), ["heladera"]);
   // En marzo la heladera va por la 3.
   assert.equal(comprasEnCuotas(base, cuotas, "visa", "2027-03-01")[0].actual.numero, 3);
+});
+
+test("recordatorios: una fila por tarjeta, con cierre, vencimiento y lo que termina", () => {
+  const cuotas = todasLasCuotas(base);
+  const lista = recordatoriosDeTarjetas(base, cuotas, "2026-12-08");
+  assert.equal(lista.length, 1); // solo Visa: las cuentas comunes no tienen recordatorio
+  const [visaHoy] = lista;
+  assert.equal(visaHoy.pago?.resumen.vencimiento, "2026-12-10");
+  assert.equal(visaHoy.cierre, "2026-12-27");
+  assert.deepEqual(visaHoy.terminan.map((g) => g.id), ["zapas"]);
+  assert.equal(visaHoy.recienPagado, null);
+  // Marcado pagado: pasa al de enero y se puede deshacer el de diciembre.
+  const conPago = { ...base, pagos: [{ id: "p", cuentaId: "visa", periodo: "2026-11" }] };
+  const [despues] = recordatoriosDeTarjetas(conPago, cuotas, "2026-12-08");
+  assert.equal(despues.pago?.resumen.vencimiento, "2027-01-10");
+  assert.equal(despues.recienPagado?.periodo, "2026-11");
+  // Archivada: no aparece.
+  assert.equal(recordatoriosDeTarjetas({ ...base, cuentas: [{ ...visa, archivada: true }] }, cuotas, "2026-12-08").length, 0);
+});
+
+test("ahorrado: suma aportes y resta retiros, por moneda", () => {
+  const d = {
+    objetivos: [
+      { id: "viaje", nombre: "Viaje", moneda: "USD" as const, meta: 100000, fechaMeta: null, archivado: false, creado: "" },
+      { id: "fondo", nombre: "Fondo de emergencia", moneda: "ARS" as const, meta: 1000000_00, fechaMeta: null, archivado: false, creado: "" },
+    ],
+    aportes: [
+      { id: "a", objetivoId: "fondo", fecha: "2026-11-01", monto: 200000_00 },
+      { id: "b", objetivoId: "fondo", fecha: "2026-12-01", monto: -50000_00 },
+      { id: "c", objetivoId: "viaje", fecha: "2026-12-02", monto: 30000 },
+    ],
+  };
+  assert.deepEqual(ahorrado(d), { ARS: 150000_00, USD: 30000 });
 });
 
 test("objetivo: ritmo y mes de llegada", () => {

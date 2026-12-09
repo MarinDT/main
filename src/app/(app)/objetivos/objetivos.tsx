@@ -23,7 +23,7 @@ export function Objetivos() {
   for (const o of activos) juntado[o.moneda] += estados.get(o.id)!.juntado;
 
   return (
-    <Pantalla titulo="Objetivos" bajada="Lo que estás juntando, y cuándo llegás a este ritmo.">
+    <Pantalla titulo="Ahorro" bajada="Tus objetivos: lo que estás juntando y cuándo llegás a este ritmo.">
       {listo && (
         <>
           <div className="aparecer flex gap-6" style={{ animationDelay: ".1s" }}>

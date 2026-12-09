@@ -1,10 +1,18 @@
+import { Suspense } from "react";
+import { Barra, ProveedorBarra } from "./barra";
 import { DatosProvider } from "./datos";
 import { AvisoDeEstado } from "./estado";
 
 export default function LayoutApp({ children }: { children: React.ReactNode }) {
   return (
     <DatosProvider>
-      {children}
+      <ProveedorBarra>
+        {children}
+        {/* La barra lee la dirección para marcar la sección: en /tarjetas/[id] se conoce recién al abrirla. */}
+        <Suspense fallback={null}>
+          <Barra />
+        </Suspense>
+      </ProveedorBarra>
       <AvisoDeEstado />
     </DatosProvider>
   );

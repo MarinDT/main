@@ -8,6 +8,27 @@ Menú → Historial de cambios).
 Cómo se numera: el primer número sube al salir a la venta; el del medio, con
 cada entrega de pantallas o funciones nuevas; el último, con arreglos.
 
+## 0.5.0 · 08/12/2026 · Barra de abajo e inicio más simple
+
+No hace falta correr ninguna migración.
+
+- Barra fija abajo en todas las pantallas: la casa redonda en el medio lleva
+  al inicio; a los costados, Movimientos y Tarjetas, Calendario y Ahorro.
+  No aparece durante la bienvenida animada.
+- El menú de arriba queda solo para lo que se usa menos: Ingresos y
+  suscripciones, ¿Y si lo compro? e Historial.
+- Inicio con menos información: Disponible para gastar en grande, y dos
+  cuadros con Gastos del mes (tarjetas que vencen + suscripciones + lo pagado
+  con cuentas) y Ahorrado (lo juntado en objetivos). Cada cuadro se toca para
+  ver el detalle.
+- Botones grandes de Gasto e Ingreso en el inicio. Sale el + flotante.
+- En lugar de "Próximos", una fila por tarjeta con cuándo cierra, cuándo vence
+  y cuánto, con Marcar pagado y "Deshacer el pago" si te equivocaste. Ya no
+  aparecen suscripciones ni la misma tarjeta repetida.
+- Sale el anillo de "% de cuotas pagas". El consejo del día queda al final,
+  más chico.
+- Objetivos ahora se llama Ahorro.
+
 ## 0.4.0 · 08/12/2026 · Cada tarjeta con su página
 
 No hace falta correr ninguna migración.

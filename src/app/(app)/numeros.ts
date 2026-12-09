@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { mesDe, sumarMeses } from "@/lib/cuotas";
 import { diasDelMes } from "@/lib/fechas";
-import { lineaDeLibertad, numerosDelMes, porcentajePagado, proximos, todasLasCuotas, ultimoMesConCuotas } from "@/lib/resumen";
+import { ahorrado, lineaDeLibertad, numerosDelMes, porcentajePagado, proximos, recordatoriosDeTarjetas, todasLasCuotas, ultimoMesConCuotas } from "@/lib/resumen";
 import { useDatos } from "./datos";
 
 /** Todos los números calculados del mes actual, memorizados. */
@@ -27,6 +27,8 @@ export function useNumeros() {
       ultimoMesConCuotas: ultimoMesConCuotas(cuotas.filter((c) => c.de > 1)),
       pagado: porcentajePagado(datos, cuotas, hoy),
       proximos: proximos(datos, hoy, 35, cuotas),
+      recordatorios: recordatoriosDeTarjetas(datos, cuotas, hoy),
+      ahorrado: ahorrado(datos),
     };
   }, [datos, hoy, listo]);
 }

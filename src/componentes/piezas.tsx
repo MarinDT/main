@@ -237,7 +237,7 @@ export function Tarjeta({ children, className = "" }: { children: ReactNode; cla
 }
 
 /** Armazón de las pantallas secundarias: volver, fecha, título y bajada. */
-export function Pantalla({ titulo, bajada, fecha, volver = { href: "/?inicio", texto: "Inicio" }, accion, children }: {
+export function Pantalla({ titulo, bajada, fecha, volver, accion, children }: {
   titulo: string;
   bajada?: ReactNode;
   fecha?: string;
@@ -251,17 +251,24 @@ export function Pantalla({ titulo, bajada, fecha, volver = { href: "/?inicio", t
       <FondoSuave />
       <main
         className="relative mx-auto flex w-full max-w-[440px] flex-col gap-[22px] px-6"
-        style={{ paddingTop: "max(32px, env(safe-area-inset-top))", paddingBottom: "max(48px, env(safe-area-inset-bottom))" }}
+        // Abajo deja lugar para la barra de secciones.
+        style={{ paddingTop: "max(32px, env(safe-area-inset-top))", paddingBottom: "calc(max(16px, env(safe-area-inset-bottom)) + 108px)" }}
       >
-        <div className="aparecer flex items-center justify-between">
-          <Link href={volver.href} className="-my-2 flex items-center gap-1 py-2 pr-2 text-sm">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M15 6l-6 6 6 6" />
-            </svg>
-            {volver.texto}
-          </Link>
-          {fecha && <span className="font-mono text-[11px] tracking-[0.16em] text-texto-suave">{fecha}</span>}
-        </div>
+        {(volver || fecha) && (
+          <div className="aparecer flex min-h-6 items-center justify-between">
+            {volver ? (
+              <Link href={volver.href} className="-my-2 flex items-center gap-1 py-2 pr-2 text-sm">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M15 6l-6 6 6 6" />
+                </svg>
+                {volver.texto}
+              </Link>
+            ) : (
+              <span />
+            )}
+            {fecha && <span className="font-mono text-[11px] tracking-[0.16em] text-texto-suave">{fecha}</span>}
+          </div>
+        )}
         <div className="aparecer flex items-end justify-between gap-3" style={{ animationDelay: ".05s" }}>
           <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="text-[30px] font-light leading-[1.1] tracking-[-0.025em]">{titulo}</h1>
