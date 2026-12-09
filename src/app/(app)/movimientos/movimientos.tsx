@@ -6,6 +6,7 @@ import { mesDe, sumarMeses } from "@/lib/cuotas";
 import { DIAS_CORTOS, diaDeSemana, diaMes, nombreMes } from "@/lib/fechas";
 import { formatear } from "@/lib/plata";
 import type { Gasto, Ingreso } from "@/lib/modelo";
+import { PuntoCategoria } from "../categorias";
 import { useDatos } from "../datos";
 import { HojaGasto } from "../hoja-gasto";
 import { HojaIngreso } from "../ingresos/hojas";
@@ -72,8 +73,12 @@ export function Movimientos() {
                   f.tipo === "gasto" ? (
                     <button key={f.g.id} onClick={() => setHojaGasto(f.g)} className="flex items-center justify-between gap-3 border-b border-white/[.08] py-3 text-left">
                       <span className="flex min-w-0 flex-col gap-[3px]">
-                        <span className="truncate text-[15px]">{f.g.descripcion || "Gasto"}</span>
-                        <span className="text-xs text-texto-suave">
+                        <span className="flex items-center gap-2">
+                          <PuntoCategoria c={f.g.categoria} />
+                          <span className="truncate text-[15px]">{f.g.descripcion || "Gasto"}</span>
+                        </span>
+                        <span className="pl-4 text-xs text-texto-suave">
+                          {f.g.categoria ? "" : "sin categoría · "}
                           {cuenta(f.g.cuentaId)?.nombre}
                           {f.g.cuotas > 1 ? ` · ${f.g.cuotas} cuotas de ${formatear(Math.round(f.g.monto / f.g.cuotas), f.g.moneda)}` : ""}
                         </span>
@@ -98,9 +103,9 @@ export function Movimientos() {
           </button>
         </>
       )}
-      {hojaGasto && <HojaGasto editar={hojaGasto} onCerrar={() => setHojaGasto(null)} onGuardado={(g) => decir(g.mensaje)} />}
-      {nuevo && <HojaGasto onCerrar={() => setNuevo(false)} onGuardado={(g) => decir(g.mensaje)} />}
-      {hojaIngreso && <HojaIngreso editar={hojaIngreso} onCerrar={() => setHojaIngreso(null)} onGuardado={(t) => decir(t || "Guardado.")} />}
+      {hojaGasto && <HojaGasto editar={hojaGasto} onCerrar={() => setHojaGasto(null)} onGuardado={(g) => decir(g.mensaje, g.deshacer)} />}
+      {nuevo && <HojaGasto onCerrar={() => setNuevo(false)} onGuardado={(g) => decir(g.mensaje, g.deshacer)} />}
+      {hojaIngreso && <HojaIngreso editar={hojaIngreso} onCerrar={() => setHojaIngreso(null)} onGuardado={(t, _m, deshacer) => decir(t, deshacer)} />}
       {aviso}
     </Pantalla>
   );

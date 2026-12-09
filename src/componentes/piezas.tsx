@@ -56,29 +56,51 @@ export function Hoja({ abierta, onCerrar, titulo, extra, children }: {
   );
 }
 
-/** Aviso corto abajo de la pantalla. `decir(texto)` lo muestra 2,6 s. */
+type Deshacer = () => Promise<string | null>;
+
+/**
+ * Aviso corto abajo de la pantalla. `decir(texto)` lo muestra 2,7 s.
+ * Con `deshacer`, suma un botón Deshacer y queda 6 s: todo lo que se guarda
+ * o se borra se puede volver atrás con un toque.
+ */
 export function useAviso() {
-  const [aviso, setAviso] = useState<{ texto: string; n: number } | null>(null);
+  const [aviso, setAviso] = useState<{ texto: string; n: number; deshacer?: Deshacer } | null>(null);
+  const [deshaciendo, setDeshaciendo] = useState(false);
   const t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const decir = useCallback((texto: string) => {
+  const decir = useCallback((texto: string, deshacer?: Deshacer) => {
     clearTimeout(t.current);
-    setAviso((a) => ({ texto, n: (a?.n ?? 0) + 1 }));
-    t.current = setTimeout(() => setAviso(null), 2700);
+    setAviso((a) => ({ texto, n: (a?.n ?? 0) + 1, deshacer }));
+    t.current = setTimeout(() => setAviso(null), deshacer ? 6000 : 2700);
   }, []);
   useEffect(() => () => clearTimeout(t.current), []);
+
+  async function alDeshacer() {
+    if (!aviso?.deshacer || deshaciendo) return;
+    setDeshaciendo(true);
+    const err = await aviso.deshacer();
+    setDeshaciendo(false);
+    decir(err ?? "Listo, quedó como estaba.");
+  }
+
   const nodo = aviso ? createPortal(
     <div
       key={aviso.n}
       role="status"
-      className="aviso fixed left-1/2 z-50 w-max max-w-[330px] rounded-[20px] border border-white/12 px-4 py-2.5 text-center text-[13px]"
+      className="aviso fixed left-1/2 z-50 flex w-max max-w-[340px] items-center gap-3 rounded-[20px] border border-white/12 py-2.5 pl-4 text-[13px]"
       style={{
-        bottom: "max(108px, calc(env(safe-area-inset-bottom) + 92px))",
-        background: "rgba(22,22,21,.88)",
+        paddingRight: aviso.deshacer ? 8 : 16,
+        bottom: "calc(max(10px, env(safe-area-inset-bottom)) + 84px)",
+        background: "rgba(22,22,21,.94)",
         backdropFilter: "blur(16px)",
         WebkitBackdropFilter: "blur(16px)",
       }}
     >
-      {aviso.texto}
+      <span className={aviso.deshacer ? "" : "w-full text-center"}>{aviso.texto}</span>
+      {aviso.deshacer && (
+        <button onClick={alDeshacer} disabled={deshaciendo} className="-my-1 h-8 flex-none rounded-full bg-texto px-3.5 text-xs font-medium text-fondo disabled:opacity-50">
+          {deshaciendo ? "…" : "Deshacer"}
+        </button>
+      )}
     </div>,
     document.body,
   ) : null;

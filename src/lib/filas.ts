@@ -1,7 +1,7 @@
 ﻿// Traducción de las filas de Supabase (snake_case, montos bigint) a los
 // tipos de la app. La usan el navegador y la ruta del calendario.
 
-import type { Aporte, Cuenta, Gasto, Ingreso, Objetivo, PagoResumen, Preferencias, Suscripcion } from "./modelo";
+import { esCategoria, type Aporte, type Cuenta, type Gasto, type Ingreso, type Objetivo, type PagoResumen, type Preferencias, type Suscripcion } from "./modelo";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Fila = Record<string, any>;
@@ -28,7 +28,7 @@ export const deFila = {
     moneda: f.moneda,
     cuotas: f.cuotas,
     descripcion: f.descripcion ?? null,
-    categoria: f.categoria ?? null,
+    categoria: esCategoria(f.categoria) ? f.categoria : null,
     creado: f.creado ?? "",
   }),
   ingreso: (f: Fila): Ingreso => ({
@@ -48,6 +48,8 @@ export const deFila = {
     moneda: f.moneda,
     diaCobro: f.dia_cobro,
     activa: f.activa,
+    // Antes de la migración 0003 la columna no existe: se toma como necesidad.
+    categoria: esCategoria(f.categoria) ? f.categoria : "necesidad",
   }),
   objetivo: (f: Fila): Objetivo => ({
     id: f.id,

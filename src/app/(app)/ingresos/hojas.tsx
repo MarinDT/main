@@ -5,7 +5,8 @@ import Link from "next/link";
 import { Boton, Campo, Chips, Hoja, Interruptor, Paso, SelectorMoneda, estiloInput } from "@/componentes/piezas";
 import { sumarDias } from "@/lib/fechas";
 import { leerMonto, mientrasEscribe, simbolo } from "@/lib/plata";
-import type { Ingreso, Moneda, Suscripcion } from "@/lib/modelo";
+import type { Categoria, Ingreso, Moneda, Suscripcion } from "@/lib/modelo";
+import { SelectorCategoria } from "../categorias";
 import { useDatos } from "../datos";
 
 const CONCEPTOS = ["Sueldo", "Freelance", "Venta", "Otro"];
@@ -28,11 +29,17 @@ function CampoMonto({ texto, onTexto, moneda }: { texto: string; onTexto: (t: st
   );
 }
 
+/** Para deshacer: la fila de Supabase de un ingreso tal como estaba. */
+function filaIngreso(i: Ingreso) {
+  return { cuenta_id: i.cuentaId, fecha: i.fecha, monto_centavos: i.monto, moneda: i.moneda, concepto: i.concepto, se_repite: i.seRepite };
+}
+
 export function HojaIngreso({ editar, inicial, onCerrar, onGuardado }: {
   editar?: Ingreso;
   inicial?: Partial<Ingreso>;
   onCerrar: () => void;
-  onGuardado: (texto: string, moneda: Moneda) => void;
+  /** `deshacer` deja todo como estaba antes de guardar o borrar. */
+  onGuardado: (texto: string, moneda: Moneda, deshacer: () => Promise<string | null>) => void;
 }) {
   const { datos, hoy, cambiar } = useDatos();
   const cuentas = datos.cuentas.filter((c) => c.tipo === "cuenta" && (!c.archivada || c.id === editar?.cuentaId));
@@ -46,7 +53,6 @@ export function HojaIngreso({ editar, inicial, onCerrar, onGuardado }: {
   const [fecha, setFecha] = useState(editar?.fecha ?? hoy);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const [confirmar, setConfirmar] = useState(false);
 
   const esOtro = !CONCEPTOS.slice(0, 3).includes(concepto);
 
@@ -68,19 +74,23 @@ export function HojaIngreso({ editar, inicial, onCerrar, onGuardado }: {
     const nombre = (esOtro ? otroConcepto.trim() || "Otro" : concepto).slice(0, 40);
     setGuardando(true);
     const fila = { cuenta_id: cuentaId, fecha, monto_centavos: monto, moneda, concepto: nombre, se_repite: seRepite };
-    const err = await cambiar((sb) => (editar ? sb.from("ingresos").update(fila).eq("id", editar.id) : sb.from("ingresos").insert(fila)));
+    const id = editar?.id ?? crypto.randomUUID();
+    const antes = editar;
+    const err = await cambiar((sb) => (antes ? sb.from("ingresos").update(fila).eq("id", antes.id) : sb.from("ingresos").insert({ id, ...fila })));
     setGuardando(false);
     if (err) return setError(err);
-    onGuardado(editar ? "Ingreso corregido." : "", moneda);
+    onGuardado(antes ? "Ingreso corregido." : `${nombre} guardado.`, moneda, () =>
+      cambiar((sb) => (antes ? sb.from("ingresos").update(filaIngreso(antes)).eq("id", antes.id) : sb.from("ingresos").delete().eq("id", id))),
+    );
     onCerrar();
   }
 
   async function borrar() {
     if (!editar) return;
-    if (!confirmar) return setConfirmar(true);
-    const err = await cambiar((sb) => sb.from("ingresos").delete().eq("id", editar.id));
+    const antes = editar;
+    const err = await cambiar((sb) => sb.from("ingresos").delete().eq("id", antes.id));
     if (err) return setError(err);
-    onGuardado("Ingreso borrado. Queda en el historial.", editar.moneda);
+    onGuardado("Ingreso borrado.", antes.moneda, () => cambiar((sb) => sb.from("ingresos").insert({ id: antes.id, ...filaIngreso(antes) })));
     onCerrar();
   }
 
@@ -120,7 +130,7 @@ export function HojaIngreso({ editar, inicial, onCerrar, onGuardado }: {
       </Boton>
       {editar && (
         <button onClick={borrar} className="-mt-2 h-11 text-sm text-[#E8957A]">
-          {confirmar ? "¿Seguro? Tocá de nuevo para borrar" : "Borrar ingreso"}
+          Borrar ingreso
         </button>
       )}
     </Hoja>
@@ -136,6 +146,7 @@ export function HojaSuscripcion({ editar, onCerrar, onGuardado }: { editar?: Sus
   const [texto, setTexto] = useState(montoATexto(editar?.monto));
   const [dia, setDia] = useState(editar?.diaCobro ?? 1);
   const [activa, setActiva] = useState(editar?.activa ?? true);
+  const [categoria, setCategoria] = useState<Categoria | null>(editar?.categoria ?? null);
   const [error, setError] = useState<string | null>(null);
   const [confirmar, setConfirmar] = useState(false);
 
@@ -143,8 +154,9 @@ export function HojaSuscripcion({ editar, onCerrar, onGuardado }: { editar?: Sus
     const monto = leerMonto(texto);
     if (!nombre.trim()) return setError("Poné un nombre.");
     if (!monto) return setError("Poné un monto.");
+    if (!categoria) return setError("Elegí si es necesidad, gusto o ahorro.");
     if (!cuentaId) return setError("Elegí de dónde se paga.");
-    const fila = { nombre: nombre.trim(), cuenta_id: cuentaId, moneda, monto_centavos: monto, dia_cobro: dia, activa };
+    const fila = { nombre: nombre.trim(), cuenta_id: cuentaId, moneda, monto_centavos: monto, dia_cobro: dia, activa, categoria };
     const err = await cambiar((sb) => (editar ? sb.from("suscripciones").update(fila).eq("id", editar.id) : sb.from("suscripciones").insert(fila)));
     if (err) return setError(err);
     onGuardado(editar ? `${fila.nombre} actualizada.` : `${fila.nombre} guardada. Ya se descuenta de tu libre.`);
@@ -166,6 +178,7 @@ export function HojaSuscripcion({ editar, onCerrar, onGuardado }: { editar?: Sus
         <input value={nombre} maxLength={40} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Spotify" className={estiloInput} />
       </Campo>
       <CampoMonto texto={texto} onTexto={setTexto} moneda={moneda} />
+      <SelectorCategoria valor={categoria} onElegir={setCategoria} />
       <div className="flex flex-col gap-2">
         <span className="text-[13px] text-texto-suave">De dónde se paga</span>
         <Chips opciones={cuentas.map((c) => ({ valor: c.id, texto: c.nombre }))} valor={cuentaId} onElegir={setCuentaId} />

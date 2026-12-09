@@ -7,7 +7,8 @@ import { diaMes, nombreMes, sumarDias } from "@/lib/fechas";
 import { mesDe } from "@/lib/cuotas";
 import { formatear, leerMonto, mientrasEscribe, simbolo } from "@/lib/plata";
 import { primerVencimiento, tarjetaDe } from "@/lib/resumen";
-import type { Gasto, Moneda } from "@/lib/modelo";
+import type { Categoria, Gasto, Moneda } from "@/lib/modelo";
+import { SelectorCategoria } from "./categorias";
 import { useDatos } from "./datos";
 
 export interface GastoInicial {
@@ -26,6 +27,21 @@ export interface GastoGuardado {
   moneda: Moneda;
   monto: number;
   esTarjeta: boolean;
+  /** Vuelve todo como estaba antes de guardar (o borrar). Devuelve el error, si hubo. */
+  deshacer: () => Promise<string | null>;
+}
+
+/** La fila de Supabase de un gasto, para poder volverlo a dejar como estaba. */
+function filaDe(g: Gasto) {
+  return {
+    cuenta_id: g.cuentaId,
+    fecha: g.fecha,
+    monto_centavos: g.monto,
+    moneda: g.moneda,
+    cuotas: g.cuotas,
+    descripcion: g.descripcion,
+    categoria: g.categoria,
+  };
 }
 
 const OPCIONES_CUOTAS = [3, 6, 9, 12, 18];
@@ -57,14 +73,19 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
   const [enCuotas, setEnCuotas] = useState(cuotasIniciales > 1);
   const [cuotas, setCuotas] = useState(cuotasIniciales > 1 ? cuotasIniciales : 6);
   const [fecha, setFecha] = useState(editar?.fecha ?? hoy);
+  const [categoria, setCategoria] = useState<Categoria | null>(editar?.categoria ?? null);
+  // Ahorro para un objetivo: se guarda como aporte a ese objetivo, no como gasto.
+  const [objetivoId, setObjetivoId] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmarBorrar, setConfirmarBorrar] = useState(false);
 
   const cuenta = cuentas.find((c) => c.id === cuentaId);
   const esTarjeta = !!cuenta && !!tarjetaDe(cuenta);
+  const esAhorro = categoria === "ahorro";
+  const objetivos = !editar && esAhorro ? datos.objetivos.filter((o) => !o.archivado && o.moneda === moneda) : [];
+  const objetivo = objetivos.find((o) => o.id === objetivoId);
   const valor = leerMonto(texto);
-  const n = esTarjeta && enCuotas ? cuotas : 1;
+  const n = esTarjeta && enCuotas && !esAhorro ? cuotas : 1;
   const usaPorCuota = porCuota && n > 1;
   const monto = valor && (usaPorCuota ? valor * n : valor);
 
@@ -102,43 +123,82 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
 
   async function guardar() {
     if (!monto) return setError("Poné un monto.");
-    if (!cuenta) return setError("Elegí de dónde sale.");
+    if (!categoria) return setError("Elegí si fue necesidad, gusto o ahorro.");
+    if (!cuenta && !objetivo) return setError("Elegí de dónde sale.");
     if (!fecha || fecha > hoy) return setError("La fecha no puede ser futura.");
     setGuardando(true);
     setError(null);
+    const id = editar?.id ?? crypto.randomUUID();
+
+    if (objetivo) {
+      const err = await cambiar((sb) => sb.from("aportes").insert({ id, objetivo_id: objetivo.id, fecha, monto_centavos: monto }));
+      setGuardando(false);
+      if (err) return setError(err);
+      onGuardado?.({
+        id,
+        etiqueta: `→ ${formatear(monto, moneda)}`,
+        mensaje: `Sumado a ${objetivo.nombre}.`,
+        enCuotas: false,
+        moneda,
+        monto,
+        esTarjeta: false,
+        deshacer: () => cambiar((sb) => sb.from("aportes").delete().eq("id", id)),
+      });
+      return onCerrar();
+    }
+
     const fila = {
-      cuenta_id: cuenta.id,
+      cuenta_id: cuenta!.id,
       fecha,
       monto_centavos: monto,
       moneda,
       cuotas: n,
       descripcion: descripcion.trim() || null,
+      categoria,
     };
-    const id = editar?.id ?? crypto.randomUUID();
-    const err = await cambiar((sb) => (editar ? sb.from("gastos").update(fila).eq("id", editar.id) : sb.from("gastos").insert({ id, ...fila })));
+    const antes = editar;
+    const err = await cambiar((sb) => (antes ? sb.from("gastos").update(fila).eq("id", antes.id) : sb.from("gastos").insert({ id, ...fila })));
     setGuardando(false);
     if (err) return setError(err);
     const por = usaPorCuota && valor ? valor : Math.round(monto / n);
     const etiqueta = n > 1 ? `${n} × ${formatear(por, moneda)}` : `− ${formatear(monto, moneda)}`;
-    const mensaje = editar
+    const mensaje = antes
       ? "Gasto corregido."
       : n > 1 && resumen
         ? `${n} cuotas programadas · 1ª en ${nombreMes(mesDe(resumen.vencimiento))}`
         : esTarjeta && resumen
-          ? `Guardado en ${cuenta.nombre} · vence el ${diaMes(resumen.vencimiento)}`
-          : `Guardado en ${cuenta.nombre}`;
-    onGuardado?.({ id, etiqueta, mensaje, enCuotas: n > 1, moneda, monto, esTarjeta });
+          ? `Guardado en ${cuenta!.nombre} · vence el ${diaMes(resumen.vencimiento)}`
+          : `Guardado en ${cuenta!.nombre}`;
+    onGuardado?.({
+      id,
+      etiqueta,
+      mensaje,
+      enCuotas: n > 1,
+      moneda,
+      monto,
+      esTarjeta,
+      deshacer: () => cambiar((sb) => (antes ? sb.from("gastos").update(filaDe(antes)).eq("id", antes.id) : sb.from("gastos").delete().eq("id", id))),
+    });
     onCerrar();
   }
 
   async function borrar() {
     if (!editar) return;
-    if (!confirmarBorrar) return setConfirmarBorrar(true);
+    const antes = editar;
     setGuardando(true);
-    const err = await cambiar((sb) => sb.from("gastos").delete().eq("id", editar.id));
+    const err = await cambiar((sb) => sb.from("gastos").delete().eq("id", antes.id));
     setGuardando(false);
     if (err) return setError(err);
-    onGuardado?.({ id: editar.id, etiqueta: "", mensaje: "Gasto borrado. Queda en el historial.", enCuotas: false, moneda, monto: 0, esTarjeta });
+    onGuardado?.({
+      id: antes.id,
+      etiqueta: "",
+      mensaje: "Gasto borrado.",
+      enCuotas: false,
+      moneda,
+      monto: 0,
+      esTarjeta,
+      deshacer: () => cambiar((sb) => sb.from("gastos").insert({ id: antes.id, ...filaDe(antes) })),
+    });
     onCerrar();
   }
 
@@ -167,18 +227,41 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
         className={estiloInput}
       />
 
-      <Chips
-        opciones={cuentas.map((c) => ({ valor: c.id, texto: c.nombre }))}
-        valor={cuentaId}
-        onElegir={(id) => {
-          setCuentaId(id);
-          const c = cuentas.find((x) => x.id === id);
-          if (c && !editar) setMoneda(c.moneda);
-          if (c && !tarjetaDe(c)) dejarDeSerEnCuotas();
+      <SelectorCategoria
+        valor={categoria}
+        onElegir={(c) => {
+          setCategoria(c);
+          if (c === "ahorro") dejarDeSerEnCuotas();
+          else setObjetivoId("");
         }}
       />
 
-      {esTarjeta && (
+      {objetivos.length > 0 && (
+        <div className="-mt-1 flex flex-col gap-2">
+          <span className="text-[13px] text-texto-suave">¿Es para un objetivo?</span>
+          <Chips
+            opciones={[{ valor: "", texto: "No" }, ...objetivos.map((o) => ({ valor: o.id, texto: o.nombre }))]}
+            valor={objetivoId}
+            onElegir={setObjetivoId}
+          />
+          {objetivo && <span className="text-xs text-texto-tenue">Se suma a {objetivo.nombre} y sale de tu disponible del mes.</span>}
+        </div>
+      )}
+
+      {!objetivo && (
+        <Chips
+          opciones={cuentas.map((c) => ({ valor: c.id, texto: c.nombre }))}
+          valor={cuentaId}
+          onElegir={(id) => {
+            setCuentaId(id);
+            const c = cuentas.find((x) => x.id === id);
+            if (c && !editar) setMoneda(c.moneda);
+            if (c && !tarjetaDe(c)) dejarDeSerEnCuotas();
+          }}
+        />
+      )}
+
+      {esTarjeta && !esAhorro && (
         <>
           <Interruptor
             prendido={enCuotas}
@@ -243,7 +326,7 @@ export function HojaGasto({ editar, inicial, onCerrar, onGuardado }: {
       </Boton>
       {editar && (
         <button onClick={borrar} disabled={guardando} className="-mt-2 h-11 text-sm text-[#E8957A]">
-          {confirmarBorrar ? "¿Seguro? Tocá de nuevo para borrar" : "Borrar gasto"}
+          Borrar gasto
         </button>
       )}
     </Hoja>

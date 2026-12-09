@@ -31,11 +31,8 @@ export function Ingresos() {
         .filter((i) => !delMes.some((x) => x.concepto === i.concepto && x.cuentaId === i.cuentaId))
     : [];
 
-  function alGuardar(texto: string, moneda: "ARS" | "USD") {
-    if (texto) return decir(texto);
-    if (!numeros) return;
-    if (moneda === "USD") return decir("Guardado en dólares. Tu libre en pesos no cambia.");
-    decir("Guardado. Tu libre se actualizó.");
+  function alGuardar(texto: string, _moneda: "ARS" | "USD", deshacer: () => Promise<string | null>) {
+    decir(texto, deshacer);
   }
 
   const total = n?.cobrado.ARS ?? 0;
@@ -43,12 +40,16 @@ export function Ingresos() {
   const a1 = total - (n?.suscripciones.ARS ?? 0);
   const a2 = a1 - (n?.tarjetas.ARS ?? 0);
   const a3 = a2 - (n?.gastado.ARS ?? 0);
+  const a4 = a3 - (n?.aportado.ARS ?? 0);
   const cascada = n
     ? [
         { l: "Cobrado", v: formatear(total, "ARS", { signo: true }), left: "0%", w: "100%", c: "rgba(237,233,225,.55)", lc: "var(--texto)" },
         { l: "Suscripciones", v: formatear(-n.suscripciones.ARS), left: pc(a1), w: pc(n.suscripciones.ARS), c: "rgba(237,233,225,.28)", lc: "#D6D1C7" },
         { l: "Tarjetas del mes", v: formatear(-n.tarjetas.ARS), left: pc(a2), w: pc(n.tarjetas.ARS), c: "rgba(237,233,225,.28)", lc: "#D6D1C7" },
         { l: "Ya gastado", v: formatear(-n.gastado.ARS), left: pc(a3), w: pc(n.gastado.ARS), c: "rgba(237,233,225,.28)", lc: "#D6D1C7" },
+        ...(n.aportado.ARS !== 0
+          ? [{ l: "Aportado a objetivos", v: formatear(-n.aportado.ARS), left: pc(a4), w: pc(n.aportado.ARS), c: "rgba(141,191,155,.45)", lc: "#8DBF9B" }]
+          : []),
         { l: "Libre para gastar", v: formatear(n.libre.ARS), left: "0%", w: pc(n.libre.ARS), c: "var(--acento)", lc: "var(--acento)" },
       ]
     : [];

@@ -150,7 +150,7 @@ export function Simulador() {
           inicial={{ monto, cuentaId: tarjeta.id, cuotas: n, moneda: "ARS" }}
           onCerrar={() => setComprar(false)}
           onGuardado={(g) => {
-            decir(g.mensaje);
+            decir(g.mensaje, g.deshacer);
             setTexto("");
           }}
         />

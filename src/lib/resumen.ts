@@ -2,14 +2,15 @@
 // libertad, próximos vencimientos y compras que se terminan de pagar.
 //
 // Reglas (ver CLAUDE.md):
-// - Libre = cobrado del mes − suscripciones − tarjetas que vencen ese mes − gastos del mes.
+// - Libre = cobrado del mes − suscripciones − tarjetas que vencen ese mes − gastos
+//   del mes − aportes a objetivos del mes (desde la v0.6.0, el ahorro sale del disponible).
 // - Lo que se compra con tarjeta (en cuotas o en un pago) cuenta el mes en que
 //   vence el resumen. Lo que se paga con una cuenta cuenta el día del gasto.
 // - Pesos y dólares van siempre por separado.
 
-import { mesDe, planDeCuotas, resumenDeCompra, resumenDelPeriodo, sumarMeses, type Cuota, type Resumen, type Tarjeta } from "./cuotas.ts";
+import { mesDe, planDeCuotas, resumenDelPeriodo, sumarMeses, type Cuota, type Resumen, type Tarjeta } from "./cuotas.ts";
 import { diasEntre, fechaEnMes, sumarDias } from "./fechas.ts";
-import { cero, type Cuenta, type Datos, type Fecha, type Gasto, type Mes, type Moneda, type PorMoneda } from "./modelo.ts";
+import { cero, type Categoria, type Cuenta, type Datos, type Fecha, type Gasto, type Mes, type Moneda, type PorMoneda } from "./modelo.ts";
 
 export function tarjetaDe(c: Cuenta): Tarjeta | null {
   if (c.tipo !== "tarjeta" || c.diaCierre == null || c.diaVencimiento == null) return null;
@@ -39,30 +40,60 @@ function esDeTarjeta(d: Pick<Datos, "cuentas">, cuentaId: string): boolean {
   return d.cuentas.some((c) => c.id === cuentaId && tarjetaDe(c) !== null);
 }
 
+/** Lo que salió en el mes, separado por categoría. "sin" = gastos viejos todavía sin categoría. */
+export type PorCategoria = Record<Categoria | "sin", PorMoneda>;
+
 export interface NumerosDelMes {
   cobrado: PorMoneda;
   suscripciones: PorMoneda;
   tarjetas: PorMoneda;
   gastado: PorMoneda;
+  /** Aportes a objetivos del mes (los retiros restan). */
+  aportado: PorMoneda;
   libre: PorMoneda;
+  porCategoria: PorCategoria;
 }
 
 export function numerosDelMes(d: Datos, mes: Mes, cuotas: CuotaDeGasto[] = todasLasCuotas(d)): NumerosDelMes {
+  const porCategoria: PorCategoria = { necesidad: cero(), gusto: cero(), ahorro: cero(), sin: cero() };
+
   const cobrado = cero();
   for (const i of d.ingresos) if (mesDe(i.fecha) === mes) cobrado[i.moneda] += i.monto;
 
   const suscripciones = cero();
-  for (const s of d.suscripciones) if (s.activa) suscripciones[s.moneda] += s.monto;
+  for (const s of d.suscripciones) {
+    if (!s.activa) continue;
+    suscripciones[s.moneda] += s.monto;
+    porCategoria[s.categoria][s.moneda] += s.monto;
+  }
 
   const tarjetas = cero();
-  for (const c of cuotas) if (mesDe(c.resumen.vencimiento) === mes) tarjetas[c.moneda] += c.monto;
+  for (const c of cuotas) {
+    if (mesDe(c.resumen.vencimiento) !== mes) continue;
+    tarjetas[c.moneda] += c.monto;
+    porCategoria[c.gasto.categoria ?? "sin"][c.moneda] += c.monto;
+  }
 
   const gastado = cero();
-  for (const g of d.gastos) if (mesDe(g.fecha) === mes && !esDeTarjeta(d, g.cuentaId)) gastado[g.moneda] += g.monto;
+  for (const g of d.gastos) {
+    if (mesDe(g.fecha) !== mes || esDeTarjeta(d, g.cuentaId)) continue;
+    gastado[g.moneda] += g.monto;
+    porCategoria[g.categoria ?? "sin"][g.moneda] += g.monto;
+  }
+
+  // Lo que se aporta a un objetivo también sale del disponible: es plata que se guardó.
+  const aportado = cero();
+  const monedaDe = new Map(d.objetivos.map((o) => [o.id, o.moneda]));
+  for (const a of d.aportes) {
+    const m = monedaDe.get(a.objetivoId);
+    if (!m || mesDe(a.fecha) !== mes) continue;
+    aportado[m] += a.monto;
+    porCategoria.ahorro[m] += a.monto;
+  }
 
   const libre = cero();
-  for (const m of ["ARS", "USD"] as Moneda[]) libre[m] = cobrado[m] - suscripciones[m] - tarjetas[m] - gastado[m];
-  return { cobrado, suscripciones, tarjetas, gastado, libre };
+  for (const m of ["ARS", "USD"] as Moneda[]) libre[m] = cobrado[m] - suscripciones[m] - tarjetas[m] - gastado[m] - aportado[m];
+  return { cobrado, suscripciones, tarjetas, gastado, aportado, libre, porCategoria };
 }
 
 /** Lo que hay que pagar de tarjetas mes a mes, desde `desde`, `n` meses. */
@@ -217,45 +248,71 @@ export function proximoPago(d: Pick<Datos, "pagos">, cuotas: CuotaDeGasto[], cue
   return null;
 }
 
-export interface RecordatorioDeTarjeta {
+export interface PagoDelMes {
   cuenta: Cuenta;
-  /** Lo próximo a pagar (puede venir en cero). */
-  pago: ProximoPago | null;
-  /** El próximo cierre: lo que se compre después entra en el resumen siguiente. */
-  cierre: Fecha;
-  /** Compras que terminan de pagarse en ese resumen. */
+  resumen: Resumen;
+  total: PorMoneda;
+  pagado: boolean;
+  /** Ya pasó el vencimiento. */
+  vencido: boolean;
+  /** Las cuotas que entran en este resumen ("la heladera 3/9"). */
+  cuotas: { gasto: Gasto; numero: number; de: number }[];
+  /** Cuántas compras en un pago entran en este resumen. */
+  sueltas: number;
+  /** Compras que terminan de pagarse con este resumen. */
   terminan: Gasto[];
-  /** El resumen anterior, si se marcó pagado y venció hace poco: para poder deshacerlo. */
-  recienPagado: Resumen | null;
 }
 
-/** Una fila por tarjeta para el inicio: cuándo cierra, cuándo vence y cuánto. Las que vencen antes, primero. */
-export function recordatoriosDeTarjetas(d: Pick<Datos, "cuentas" | "pagos">, cuotas: CuotaDeGasto[], hoy: Fecha): RecordatorioDeTarjeta[] {
-  const salida: RecordatorioDeTarjeta[] = [];
+/**
+ * Lo que hay que pagar de cada tarjeta este mes: el resumen que vence en el
+ * mes de hoy. Siempre el mismo hasta que cambia el mes, pagado o no, así marcar
+ * pagado dos veces no puede tocar el resumen del mes siguiente.
+ */
+export function pagosDelMes(d: Pick<Datos, "cuentas" | "pagos">, cuotas: CuotaDeGasto[], hoy: Fecha): PagoDelMes[] {
+  const mesHoy = mesDe(hoy);
+  const salida: PagoDelMes[] = [];
   for (const cuenta of d.cuentas) {
     const t = tarjetaDe(cuenta);
     if (!t || cuenta.archivada) continue;
-    const pago = proximoPago(d, cuotas, cuenta, hoy);
-    const terminan = pago ? contenidoDelResumen(cuotas, cuenta.id, pago.resumen.periodo).terminan : [];
-    let recienPagado: Resumen | null = null;
-    if (pago) {
-      const anterior = resumenDelPeriodo(t, sumarMeses(pago.resumen.periodo, -1));
-      if (resumenPagado(d, cuenta.id, anterior.periodo) && diasEntre(anterior.vencimiento, hoy) <= 7) recienPagado = anterior;
+    for (let i = -2; i <= 1; i++) {
+      const resumen = resumenDelPeriodo(t, sumarMeses(mesHoy, i));
+      if (mesDe(resumen.vencimiento) !== mesHoy) continue;
+      const total = cero();
+      const lista: PagoDelMes["cuotas"] = [];
+      const terminan: Gasto[] = [];
+      let sueltas = 0;
+      for (const c of cuotas) {
+        if (c.cuenta.id !== cuenta.id || c.resumen.periodo !== resumen.periodo) continue;
+        total[c.moneda] += c.monto;
+        if (c.de === 1) sueltas++;
+        else lista.push({ gasto: c.gasto, numero: c.numero, de: c.de });
+        if (c.de > 1 && c.numero === c.de) terminan.push(c.gasto);
+      }
+      if (total.ARS === 0 && total.USD === 0) continue;
+      salida.push({
+        cuenta,
+        resumen,
+        total,
+        pagado: resumenPagado(d, cuenta.id, resumen.periodo),
+        vencido: resumen.vencimiento < hoy,
+        cuotas: lista,
+        sueltas,
+        terminan,
+      });
     }
-    salida.push({ cuenta, pago, cierre: resumenDeCompra(t, hoy).cierre, terminan, recienPagado });
   }
-  const clave = (r: RecordatorioDeTarjeta) => r.pago?.resumen.vencimiento ?? "9999";
-  return salida.sort((a, b) => (clave(a) < clave(b) ? -1 : clave(a) > clave(b) ? 1 : 0));
+  return salida.sort((a, b) => (a.resumen.vencimiento < b.resumen.vencimiento ? -1 : a.resumen.vencimiento > b.resumen.vencimiento ? 1 : 0));
 }
 
-/** Todo lo juntado en objetivos (aportes menos retiros), por moneda. */
-export function ahorrado(d: Pick<Datos, "objetivos" | "aportes">): PorMoneda {
+/** Todo lo ahorrado: aportes a objetivos (menos retiros) y gastos con categoría Ahorro, por moneda. */
+export function ahorrado(d: Pick<Datos, "objetivos" | "aportes" | "gastos">): PorMoneda {
   const moneda = new Map(d.objetivos.map((o) => [o.id, o.moneda]));
   const total = cero();
   for (const a of d.aportes) {
     const m = moneda.get(a.objetivoId);
     if (m) total[m] += a.monto;
   }
+  for (const g of d.gastos) if (g.categoria === "ahorro") total[g.moneda] += g.monto;
   return total;
 }
 

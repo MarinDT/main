@@ -44,7 +44,7 @@ const cal: DatosCalendario = {
   prefs: { calVencimientos: true, calCierres: false, calSuscripciones: true, calUltimas: true, calObjetivos: true, calMontos: true, calAvisoDias: 1 },
   cuentas: [visa, mp],
   gastos,
-  suscripciones: [{ id: "spotify", cuentaId: "mp", nombre: "Spotify", monto: 1199, moneda: "USD", diaCobro: 31, activa: true }],
+  suscripciones: [{ id: "spotify", cuentaId: "mp", nombre: "Spotify", monto: 1199, moneda: "USD", diaCobro: 31, activa: true, categoria: "gusto" }],
   objetivos: [{ id: "fondo", nombre: "Fondo de emergencia", moneda: "ARS", meta: 1500000_00, fechaMeta: "2027-06-30", archivado: false, creado: "" }],
 };
 

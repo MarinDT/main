@@ -37,7 +37,10 @@ Maquetas: https://claude.ai/artifact/GrPitrWiP5e9wGEyi9WkrE (fila D = entrada e 
 
 ## Reglas del negocio (Fase 1)
 
-- Libre para gastar = ingresos cobrados del mes − suscripciones − cuotas que vencen ese mes − gastos del mes.
+- Libre para gastar = ingresos cobrados del mes − suscripciones − cuotas que vencen ese mes − gastos del mes − aportes a objetivos del mes.
+- Tres categorías para todo gasto y suscripción: Necesidad, Gusto y Ahorro (`categorias.tsx`, colores fijos). Un gasto de Ahorro sale del disponible y suma a Ahorrado; si se elige un objetivo, se guarda como aporte. Los gastos viejos pueden quedar "sin categoría".
+- Todo se puede deshacer: guardar, cambiar, borrar y marcar pagado muestran un aviso con "Deshacer" (6 s). Borrar no pide confirmación porque se deshace.
+- Marcar un resumen como pagado no descuenta plata: solo lo saca de pendientes.
 - Cuotas: si la compra es hasta el día de cierre, entra en el resumen que cierra ese mes; si es después, en el siguiente. Cada cuota se paga en el mes en que vence su resumen. El cierre se puede corregir mes a mes.
 - Pesos y dólares por cuenta (ARQ en dólares); se muestran por separado, sin convertir.
 - Calendario: suscripción .ics de solo lectura (iPhone y Google). Para cambiar algo se entra a main.
@@ -53,10 +56,11 @@ Maquetas: https://claude.ai/artifact/GrPitrWiP5e9wGEyi9WkrE (fila D = entrada e 
 Todas las pantallas de las maquetas: entrada, inicio, nuevo gasto, tarjetas y cuentas, movimientos, ingresos y suscripciones, objetivos, simulador, calendario (.ics en `/cal/[token]`), historial, atajo del iPhone (`/?nuevo=1&monto=…&desc=…`) y consejos con los números del usuario.
 Decisiones tomadas al construir:
 - Lo comprado con tarjeta (en cuotas o un pago) cuenta el mes en que vence el resumen; lo pagado con una cuenta, el día del gasto.
-- Un resumen vencido sin marcar pagado sigue en el recordatorio de su tarjeta hasta 7 días; más atrás se da por pagado.
+- Inicio (v0.6.0): "Tarjetas · {mes}" muestra, por tarjeta, el resumen que vence este mes (`pagosDelMes`) con sus cuotas ("la tele 2/3") y un botón Pagar. Después de pagar, la fila sigue siendo ese mismo resumen ("✓ Pagado"): nunca salta al siguiente bajo el dedo (eso causó un pago doble). Los resúmenes anteriores se marcan en la página de la tarjeta (PAGOS).
 - Las suscripciones se restan aparte: no se cargan también como gasto.
 - Los ingresos "que se repiten" no se cargan solos: el mes siguiente aparecen con "Ya lo cobré".
 - Menos información a la vista (v0.4.0): las listas muestran lo esencial y el detalle va en su propia página; la configuración, detrás de un botón Editar. Cada tarjeta tiene su página (`/tarjetas/[id]`) con el próximo vencimiento y sus compras en cuotas, que se tocan para corregir.
 - Navegación (v0.5.0): barra fija abajo (`barra.tsx`) con la casa al medio y Movimientos, Tarjetas | Calendario, Ahorro; el resto en el menú del inicio. El inicio muestra Disponible, Gastos del mes, Ahorrado, botones Gasto/Ingreso, la línea de libertad y una fila por tarjeta. Nunca la lista de gastos del día a día: para eso está Movimientos.
-- Próxima entrega (v0.6.0): tres categorías, Gusto, Necesidad y Ahorro. Ahorro sale del disponible y suma a Ahorrado (cambia la regla del libre). Subcategorías automáticas por descripción, más adelante.
+- Velocidad (v0.6.0): copia de los datos en el dispositivo (`localStorage`, por persona, se borra al salir) para abrir al instante; después se actualiza desde Supabase.
+- Más adelante: subcategorías automáticas por descripción.
 Pendiente: confirmar con un resumen real que una compra el día del cierre entra en ese resumen.

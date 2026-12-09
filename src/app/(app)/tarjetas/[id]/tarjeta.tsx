@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Pantalla, Rotulo, Tarjeta, useAviso } from "@/componentes/piezas";
-import { mesDe } from "@/lib/cuotas";
-import { DIAS_CORTOS, diaDeSemana, diaMes, mesCorto, nombreMes } from "@/lib/fechas";
+import { mesDe, resumenDelPeriodo, sumarMeses } from "@/lib/cuotas";
+import { DIAS_CORTOS, diaDeSemana, diaMes, diasEntre, mesCorto, nombreMes } from "@/lib/fechas";
 import { formatear } from "@/lib/plata";
-import { comprasEnCuotas, proximoPago } from "@/lib/resumen";
+import { comprasEnCuotas, contenidoDelResumen, proximoPago, resumenPagado, tarjetaDe } from "@/lib/resumen";
 import type { Gasto } from "@/lib/modelo";
 import { useDatos } from "../../datos";
 import { HojaGasto } from "../../hoja-gasto";
@@ -22,7 +22,7 @@ const volver = { href: "/tarjetas", texto: "Tarjetas" };
 export function PaginaTarjeta() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { datos, hoy, listo } = useDatos();
+  const { datos, hoy, listo, cambiar } = useDatos();
   const numeros = useNumeros();
   const { decir, aviso } = useAviso();
   const [editando, setEditando] = useState(false);
@@ -49,6 +49,26 @@ export function PaginaTarjeta() {
   const falta = { ARS: 0, USD: 0 };
   for (const c of compras) falta[c.gasto.moneda] += c.queda;
   const fechaLarga = (f: string) => `${DIAS_CORTOS[diaDeSemana(f)]} ${Number(f.slice(8, 10))} ${mesCorto(mesDe(f))}`;
+
+  // Los últimos resúmenes y el que viene, con su marca de pagado: para ver y corregir de un toque.
+  const tj = tarjetaDe(t);
+  const resumenes = tj
+    ? [-2, -1, 0, 1]
+        .map((i) => resumenDelPeriodo(tj, sumarMeses(mesDe(hoy), i)))
+        .map((r) => ({ r, total: contenidoDelResumen(cuotas, t.id, r.periodo).total, pagado: resumenPagado(datos, t.id, r.periodo) }))
+        .filter((x) => x.total.ARS > 0 || x.total.USD > 0 || x.pagado)
+        // Solo resúmenes ya cerrados (se pueden pagar) y que vencieron hace menos de 45 días.
+        .filter((x) => x.r.cierre <= hoy && diasEntre(x.r.vencimiento, hoy) <= 45)
+        .slice(-3)
+    : [];
+
+  async function alternarPago(periodo: string, pagado: boolean) {
+    const marcar = () => cambiar((sb) => sb.from("pagos_resumen").insert({ cuenta_id: t!.id, periodo }));
+    const sacar = () => cambiar((sb) => sb.from("pagos_resumen").delete().eq("cuenta_id", t!.id).eq("periodo", periodo));
+    const err = await (pagado ? sacar() : marcar());
+    if (err) return decir(err);
+    decir(pagado ? "Quedó sin pagar." : "Marcado como pagado.", pagado ? marcar : sacar);
+  }
 
   return (
     <Pantalla
@@ -87,6 +107,32 @@ export function PaginaTarjeta() {
         )}
       </Tarjeta>
 
+      {resumenes.length > 0 && (
+        <div className="aparecer flex flex-col" style={{ animationDelay: ".08s" }}>
+          <Rotulo>PAGOS</Rotulo>
+          {resumenes.map(({ r, total, pagado }) => (
+            <div key={r.periodo} className="flex items-center justify-between gap-3 border-b border-white/[.08] py-2.5">
+              <span className="flex flex-col gap-0.5">
+                <span className="text-sm">Resumen de {nombreMes(mesDe(r.vencimiento))}</span>
+                <span className="text-[11px] text-texto-tenue">
+                  {r.vencimiento < hoy ? "venció" : "vence"} {diaMes(r.vencimiento)} ·{" "}
+                  {(["ARS", "USD"] as const).filter((m) => total[m] > 0).map((m) => formatear(total[m], m)).join(" + ") || "$ 0"}
+                </span>
+              </span>
+              <button
+                onClick={() => alternarPago(r.periodo, pagado)}
+                aria-pressed={pagado}
+                className="h-8 flex-none rounded-full border px-3 text-xs"
+                style={pagado ? { borderColor: "#8DBF9B", color: "#8DBF9B" } : { borderColor: "rgba(237,233,225,.25)", color: "var(--texto-suave)" }}
+              >
+                {pagado ? "✓ Pagado" : "Sin pagar"}
+              </button>
+            </div>
+          ))}
+          <span className="pt-2 text-[11px] text-texto-tenue">Tocá el estado para cambiarlo. Marcar pagado no descuenta plata: solo te lo saca de pendientes.</span>
+        </div>
+      )}
+
       <div className="aparecer flex flex-col" style={{ animationDelay: ".12s" }}>
         <Rotulo derecha={(["ARS", "USD"] as const).filter((m) => falta[m] > 0).map((m) => `faltan ${formatear(falta[m], m)}`).join(" · ") || undefined}>EN CUOTAS</Rotulo>
         {compras.length === 0 && <span className="py-3 text-sm text-texto-suave">No tenés compras en cuotas con esta tarjeta.</span>}
@@ -119,7 +165,7 @@ export function PaginaTarjeta() {
           }}
         />
       )}
-      {gasto && <HojaGasto editar={gasto} onCerrar={() => setGasto(null)} onGuardado={(g) => decir(g.mensaje)} />}
+      {gasto && <HojaGasto editar={gasto} onCerrar={() => setGasto(null)} onGuardado={(g) => decir(g.mensaje, g.deshacer)} />}
       {aviso}
     </Pantalla>
   );

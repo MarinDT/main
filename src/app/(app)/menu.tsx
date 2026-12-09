@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Hoja } from "@/componentes/piezas";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
+import { borrarCopias } from "./datos";
 
 // Movimientos, Tarjetas, Calendario y Ahorro están en la barra de abajo.
 const SECCIONES = [
@@ -17,6 +18,7 @@ export function BotonMenu() {
   const [abierto, setAbierto] = useState(false);
   const router = useRouter();
   async function salir() {
+    borrarCopias();
     await supabaseNavegador().auth.signOut();
     router.replace("/entrar");
     router.refresh();

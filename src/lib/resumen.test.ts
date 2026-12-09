@@ -10,7 +10,7 @@ import {
   primerVencimiento,
   proximoPago,
   proximos,
-  recordatoriosDeTarjetas,
+  pagosDelMes,
   todasLasCuotas,
   ultimoMesConCuotas,
 } from "./resumen.ts";
@@ -42,9 +42,9 @@ const base: Datos = {
     { id: "web", cuentaId: "arq", fecha: "2026-12-02", monto: 30000, moneda: "USD", concepto: "Proyecto", seRepite: false },
   ],
   suscripciones: [
-    { id: "spotify", cuentaId: "arq", nombre: "Spotify", monto: 1199, moneda: "USD", diaCobro: 12, activa: true },
-    { id: "gym", cuentaId: "mp", nombre: "Gimnasio", monto: 38000_00, moneda: "ARS", diaCobro: 1, activa: true },
-    { id: "vieja", cuentaId: "mp", nombre: "Netflix", monto: 9999_00, moneda: "ARS", diaCobro: 1, activa: false },
+    { id: "spotify", cuentaId: "arq", nombre: "Spotify", monto: 1199, moneda: "USD", diaCobro: 12, activa: true, categoria: "gusto" },
+    { id: "gym", cuentaId: "mp", nombre: "Gimnasio", monto: 38000_00, moneda: "ARS", diaCobro: 1, activa: true, categoria: "necesidad" },
+    { id: "vieja", cuentaId: "mp", nombre: "Netflix", monto: 9999_00, moneda: "ARS", diaCobro: 1, activa: false, categoria: "gusto" },
   ],
   objetivos: [],
   aportes: [],
@@ -147,26 +147,58 @@ test("compras en cuotas: qué cuota toca y cuánto queda", () => {
   assert.equal(comprasEnCuotas(base, cuotas, "visa", "2027-03-01")[0].actual.numero, 3);
 });
 
-test("recordatorios: una fila por tarjeta, con cierre, vencimiento y lo que termina", () => {
+test("pagos del mes: el resumen de Visa que vence en diciembre, con su cuota", () => {
   const cuotas = todasLasCuotas(base);
-  const lista = recordatoriosDeTarjetas(base, cuotas, "2026-12-08");
-  assert.equal(lista.length, 1); // solo Visa: las cuentas comunes no tienen recordatorio
-  const [visaHoy] = lista;
-  assert.equal(visaHoy.pago?.resumen.vencimiento, "2026-12-10");
-  assert.equal(visaHoy.cierre, "2026-12-27");
-  assert.deepEqual(visaHoy.terminan.map((g) => g.id), ["zapas"]);
-  assert.equal(visaHoy.recienPagado, null);
-  // Marcado pagado: pasa al de enero y se puede deshacer el de diciembre.
-  const conPago = { ...base, pagos: [{ id: "p", cuentaId: "visa", periodo: "2026-11" }] };
-  const [despues] = recordatoriosDeTarjetas(conPago, cuotas, "2026-12-08");
-  assert.equal(despues.pago?.resumen.vencimiento, "2027-01-10");
-  assert.equal(despues.recienPagado?.periodo, "2026-11");
-  // Archivada: no aparece.
-  assert.equal(recordatoriosDeTarjetas({ ...base, cuentas: [{ ...visa, archivada: true }] }, cuotas, "2026-12-08").length, 0);
+  const lista = pagosDelMes(base, cuotas, "2026-12-08");
+  assert.equal(lista.length, 1); // solo Visa: las cuentas comunes no pagan resumen
+  const [visaDic] = lista;
+  assert.equal(visaDic.resumen.vencimiento, "2026-12-10");
+  assert.equal(visaDic.total.ARS, 10000_00);
+  assert.deepEqual(visaDic.cuotas.map((c) => `${c.gasto.id} ${c.numero}/${c.de}`), ["zapas 6/6"]);
+  assert.deepEqual(visaDic.terminan.map((g) => g.id), ["zapas"]);
+  assert.equal(visaDic.pagado, false);
 });
 
-test("ahorrado: suma aportes y resta retiros, por moneda", () => {
+test("pagos del mes: marcado pagado sigue siendo el mismo resumen (no salta al de enero)", () => {
+  const cuotas = todasLasCuotas(base);
+  const conPago = { ...base, pagos: [{ id: "p", cuentaId: "visa", periodo: "2026-11" }] };
+  const [visaDic] = pagosDelMes(conPago, cuotas, "2026-12-08");
+  assert.equal(visaDic.resumen.vencimiento, "2026-12-10");
+  assert.equal(visaDic.pagado, true);
+  // Pasado el vencimiento sigue ahí hasta fin de mes; en enero aparece el de enero.
+  assert.equal(pagosDelMes(conPago, cuotas, "2026-12-28")[0].vencido, true);
+  assert.equal(pagosDelMes(conPago, cuotas, "2027-01-02")[0].resumen.vencimiento, "2027-01-10");
+  // Archivada: no aparece.
+  assert.equal(pagosDelMes({ ...base, cuentas: [{ ...visa, archivada: true }] }, cuotas, "2026-12-08").length, 0);
+});
+
+test("categorías del mes: cada peso que sale cae en una, y el ahorro resta del disponible", () => {
+  const conCategorias: Datos = {
+    ...base,
+    gastos: base.gastos.map((g) => (g.id === "super" ? { ...g, categoria: "necesidad" } : g.id === "zapas" ? { ...g, categoria: "gusto" } : g)),
+    objetivos: [{ id: "fondo", nombre: "Fondo", moneda: "ARS", meta: 1000000_00, fechaMeta: null, archivado: false, creado: "" }],
+    aportes: [
+      { id: "a", objetivoId: "fondo", fecha: "2026-12-06", monto: 50000_00 },
+      { id: "vieja", objetivoId: "fondo", fecha: "2026-11-06", monto: 99999_00 },
+    ],
+  };
+  const n = numerosDelMes(conCategorias, "2026-12");
+  // Necesidad: súper 35.000 + gimnasio 38.000. Gusto: última cuota de las zapatillas 10.000.
+  assert.equal(n.porCategoria.necesidad.ARS, 73000_00);
+  assert.equal(n.porCategoria.gusto.ARS, 10000_00);
+  assert.equal(n.porCategoria.ahorro.ARS, 50000_00);
+  assert.equal(n.porCategoria.sin.ARS, 0);
+  assert.equal(n.porCategoria.gusto.USD, 1199); // Spotify
+  assert.equal(n.aportado.ARS, 50000_00);
+  assert.equal(n.libre.ARS, (980000 - 38000 - 10000 - 35000 - 50000) * 100);
+  // Todo lo que salió suma lo mismo que cobrado − libre.
+  const salio = n.porCategoria.necesidad.ARS + n.porCategoria.gusto.ARS + n.porCategoria.ahorro.ARS + n.porCategoria.sin.ARS;
+  assert.equal(salio, n.cobrado.ARS - n.libre.ARS);
+});
+
+test("ahorrado: aportes menos retiros, más gastos con categoría Ahorro, por moneda", () => {
   const d = {
+    gastos: [gasto({ id: "plazo", cuentaId: "mp", fecha: "2026-12-01", monto: 20000_00, categoria: "ahorro" }), gasto({ id: "x", cuentaId: "mp", fecha: "2026-12-01", monto: 5000_00 })],
     objetivos: [
       { id: "viaje", nombre: "Viaje", moneda: "USD" as const, meta: 100000, fechaMeta: null, archivado: false, creado: "" },
       { id: "fondo", nombre: "Fondo de emergencia", moneda: "ARS" as const, meta: 1000000_00, fechaMeta: null, archivado: false, creado: "" },
@@ -177,7 +209,7 @@ test("ahorrado: suma aportes y resta retiros, por moneda", () => {
       { id: "c", objetivoId: "viaje", fecha: "2026-12-02", monto: 30000 },
     ],
   };
-  assert.deepEqual(ahorrado(d), { ARS: 150000_00, USD: 30000 });
+  assert.deepEqual(ahorrado(d), { ARS: 170000_00, USD: 30000 });
 });
 
 test("objetivo: ritmo y mes de llegada", () => {

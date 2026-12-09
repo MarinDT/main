@@ -8,6 +8,31 @@ Menú → Historial de cambios).
 Cómo se numera: el primer número sube al salir a la venta; el del medio, con
 cada entrega de pantallas o funciones nuevas; el último, con arreglos.
 
+## 0.6.0 · 09/12/2026 · Categorías, pagar sin errores y deshacer
+
+Hay que correr la migración `0003_categorias.sql` en el SQL Editor de
+Supabase. Sin ella los gastos se guardan igual, pero las suscripciones no.
+
+- Tres categorías: Necesidad, Gusto y Ahorro. Se eligen con tres botones
+  grandes al cargar un gasto o una suscripción.
+- Ahorro sale del disponible y suma a Ahorrado. Si elegís un objetivo, se
+  guarda como aporte a ese objetivo.
+- En el inicio, "En qué se va": una barra de colores con cuánto fue a cada
+  categoría este mes y su porcentaje de lo cobrado. Avisa si hay gastos sin
+  categoría.
+- Tarjetas en el inicio, resumidas: por tarjeta, qué cuotas pagás este mes
+  ("la tele 2/3"), cuándo vence y un botón Pagar.
+- Arreglo: después de tocar Pagar, la fila saltaba al resumen siguiente y un
+  segundo toque lo pagaba también. Ahora la fila queda en "✓ Pagado" con
+  "deshacer".
+- Deshacer en todos lados: al guardar, cambiar o borrar un gasto o ingreso, y
+  al marcar pagado, aparece "Deshacer" unos segundos. Borrar ya no pregunta.
+- En la página de cada tarjeta, sección Pagos: los resúmenes recientes con
+  Pagado / Sin pagar, para corregir uno anterior.
+- Movimientos muestra un punto de color con la categoría de cada gasto.
+- Abre más rápido: muestra lo último que viste mientras trae lo nuevo, y la
+  frase de entrada dura la mitad.
+
 ## 0.5.0 · 08/12/2026 · Barra de abajo e inicio más simple
 
 No hace falta correr ninguna migración.

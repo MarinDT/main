@@ -17,6 +17,11 @@ export interface Cuenta {
   archivada: boolean;
 }
 
+/** Las tres categorías de todo lo que sale: lo que hace falta, lo que es un gusto y lo que se guarda. */
+export type Categoria = "necesidad" | "gusto" | "ahorro";
+export const CATEGORIAS: Categoria[] = ["necesidad", "gusto", "ahorro"];
+export const esCategoria = (v: unknown): v is Categoria => CATEGORIAS.includes(v as Categoria);
+
 export interface Gasto {
   id: string;
   cuentaId: string;
@@ -25,7 +30,8 @@ export interface Gasto {
   moneda: Moneda;
   cuotas: number;
   descripcion: string | null;
-  categoria: string | null;
+  /** null = todavía sin categoría (gastos cargados antes de la v0.6.0). */
+  categoria: Categoria | null;
   creado: string;
 }
 
@@ -47,6 +53,7 @@ export interface Suscripcion {
   moneda: Moneda;
   diaCobro: number;
   activa: boolean;
+  categoria: Categoria;
 }
 
 export interface Objetivo {

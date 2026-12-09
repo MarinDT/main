@@ -17,11 +17,12 @@ export function datosDemo(hoy: string): { datos: Datos; preferencias: Preferenci
         { id: "arq", nombre: "ARQ", tipo: "cuenta", moneda: "USD", ultimos4: null, diaCierre: null, diaVencimiento: null, cierresCorridos: {}, archivada: false },
       ],
       gastos: [
-        { id: "zapas", cuentaId: "visa", fecha: f(-6, 20), monto: 12000000, moneda: "ARS", cuotas: 6, descripcion: "las zapatillas", categoria: null, creado: "" },
-        { id: "heladera", cuentaId: "visa", fecha: f(-3, 5), monto: 72000000, moneda: "ARS", cuotas: 9, descripcion: "la heladera", categoria: null, creado: "" },
-        { id: "tele", cuentaId: "master", fecha: f(-1, 2), monto: 29040000, moneda: "ARS", cuotas: 3, descripcion: "la tele", categoria: null, creado: "" },
-        { id: "super", cuentaId: "mp", fecha: f(0, 3), monto: 6528000, moneda: "ARS", cuotas: 1, descripcion: "Súper", categoria: null, creado: "" },
+        { id: "zapas", cuentaId: "visa", fecha: f(-6, 20), monto: 12000000, moneda: "ARS", cuotas: 6, descripcion: "las zapatillas", categoria: "gusto", creado: "" },
+        { id: "heladera", cuentaId: "visa", fecha: f(-3, 5), monto: 72000000, moneda: "ARS", cuotas: 9, descripcion: "la heladera", categoria: "necesidad", creado: "" },
+        { id: "tele", cuentaId: "master", fecha: f(-1, 2), monto: 29040000, moneda: "ARS", cuotas: 3, descripcion: "la tele", categoria: "gusto", creado: "" },
+        { id: "super", cuentaId: "mp", fecha: f(0, 3), monto: 6528000, moneda: "ARS", cuotas: 1, descripcion: "Súper", categoria: "necesidad", creado: "" },
         { id: "nafta", cuentaId: "visa", fecha: f(-1, 18), monto: 4500000, moneda: "ARS", cuotas: 1, descripcion: "Nafta", categoria: null, creado: "" },
+        { id: "plazo", cuentaId: "mp", fecha: f(0, 1), monto: 10000000, moneda: "ARS", cuotas: 1, descripcion: "Plazo fijo", categoria: "ahorro", creado: "" },
       ],
       ingresos: [
         { id: "sueldo", cuentaId: "mp", fecha: f(0, 5), monto: 98000000, moneda: "ARS", concepto: "Sueldo", seRepite: true },
@@ -30,8 +31,8 @@ export function datosDemo(hoy: string): { datos: Datos; preferencias: Preferenci
         { id: "sueldo-ant", cuentaId: "mp", fecha: f(-1, 5), monto: 95000000, moneda: "ARS", concepto: "Sueldo", seRepite: true },
       ],
       suscripciones: [
-        { id: "spotify", cuentaId: "arq", nombre: "Spotify", monto: 1199, moneda: "USD", diaCobro: 12, activa: true },
-        { id: "gym", cuentaId: "mp", nombre: "Gimnasio", monto: 3800000, moneda: "ARS", diaCobro: 1, activa: true },
+        { id: "spotify", cuentaId: "arq", nombre: "Spotify", monto: 1199, moneda: "USD", diaCobro: 12, activa: true, categoria: "gusto" },
+        { id: "gym", cuentaId: "mp", nombre: "Gimnasio", monto: 3800000, moneda: "ARS", diaCobro: 1, activa: true, categoria: "necesidad" },
       ],
       objetivos: [
         { id: "fondo", nombre: "Fondo de emergencia", moneda: "ARS", meta: 150000000, fechaMeta: f(6, 30), archivado: false, creado: "" },

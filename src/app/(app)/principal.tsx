@@ -10,7 +10,9 @@ import { DIAS_CORTOS, diaDeSemana, diaMes, diasEntre, franjaDe, mesCorto, nombre
 import { frases } from "@/lib/frases";
 import { corto, formatear, leerMonto } from "@/lib/plata";
 import type { Gasto } from "@/lib/modelo";
-import type { RecordatorioDeTarjeta } from "@/lib/resumen";
+import type { NumerosDelMes, PagoDelMes } from "@/lib/resumen";
+import type { PorMoneda } from "@/lib/modelo";
+import { CATEGORIA } from "./categorias";
 import { useInicioVisible } from "./barra";
 import { useDatos } from "./datos";
 import { HojaGasto, type GastoGuardado, type GastoInicial } from "./hoja-gasto";
@@ -67,7 +69,7 @@ export function Principal() {
 
   useEffect(() => {
     if (pantalla !== "flash") return;
-    const t = setTimeout(() => setPantalla("inicio"), 1900);
+    const t = setTimeout(() => setPantalla("inicio"), 1000);
     return () => clearTimeout(t);
   }, [pantalla]);
 
@@ -99,7 +101,7 @@ export function Principal() {
   }
 
   function alGuardarGasto(g: GastoGuardado) {
-    if (!g.etiqueta) return decir(g.mensaje);
+    if (!g.etiqueta) return decir(g.mensaje, g.deshacer);
     const r = destino.current?.getBoundingClientRect();
     const origenX = window.innerWidth / 2;
     const origenY = window.innerHeight - 160;
@@ -109,23 +111,25 @@ export function Principal() {
     if (g.enCuotas) setResaltado(g.id);
     setTimeout(() => {
       setVolando(null);
-      decir(g.mensaje);
+      decir(g.mensaje, g.deshacer);
     }, 850);
   }
 
-  async function marcarPagado(r: RecordatorioDeTarjeta) {
-    if (!r.pago) return;
-    const periodo = r.pago.resumen.periodo;
-    const err = await cambiar((sb) => sb.from("pagos_resumen").insert({ cuenta_id: r.cuenta.id, periodo }));
-    if (err) return decir(err);
-    if (r.terminan.length > 0) setLiberado(r.terminan);
-    else decir(`Resumen de ${r.cuenta.nombre} pagado.`);
+  /** Borra la marca de pagado de un resumen. */
+  function sacarPago(cuentaId: string, periodo: string) {
+    return cambiar((sb) => sb.from("pagos_resumen").delete().eq("cuenta_id", cuentaId).eq("periodo", periodo));
   }
 
-  async function deshacerPago(r: RecordatorioDeTarjeta) {
-    const pago = datos.pagos.find((x) => x.cuentaId === r.cuenta.id && x.periodo === r.recienPagado?.periodo);
-    if (!pago) return;
-    const err = await cambiar((sb) => sb.from("pagos_resumen").delete().eq("id", pago.id));
+  async function marcarPagado(p: PagoDelMes) {
+    const periodo = p.resumen.periodo;
+    const err = await cambiar((sb) => sb.from("pagos_resumen").insert({ cuenta_id: p.cuenta.id, periodo }));
+    if (err) return decir(err);
+    if (p.terminan.length > 0) setLiberado(p.terminan);
+    decir(`Resumen de ${p.cuenta.nombre} pagado.`, () => sacarPago(p.cuenta.id, periodo));
+  }
+
+  async function deshacerPago(p: PagoDelMes) {
+    const err = await sacarPago(p.cuenta.id, p.resumen.periodo);
     decir(err ?? "Listo, quedó sin pagar.");
   }
 
@@ -182,7 +186,7 @@ export function Principal() {
       )}
       {aviso}
       {hojaGasto && <HojaGasto inicial={hojaGasto.inicial} onCerrar={() => setHojaGasto(null)} onGuardado={alGuardarGasto} />}
-      {hojaIngreso && <HojaIngreso onCerrar={() => setHojaIngreso(false)} onGuardado={(texto) => decir(texto)} />}
+      {hojaIngreso && <HojaIngreso onCerrar={() => setHojaIngreso(false)} onGuardado={(texto, _m, deshacer) => decir(texto, deshacer)} />}
       {liberado && <UnoMenos gastos={liberado} onSeguir={() => setLiberado(null)} />}
     </>
   );
@@ -317,17 +321,12 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
   onVolver: () => void;
   onGasto: () => void;
   onIngreso: () => void;
-  onPagar: (r: RecordatorioDeTarjeta) => Promise<void>;
-  onDeshacer: (r: RecordatorioDeTarjeta) => void;
+  onPagar: (p: PagoDelMes) => Promise<void>;
+  onDeshacer: (p: PagoDelMes) => Promise<void>;
 }) {
   const { datos } = useDatos();
-  const { delMes, mes, dia, diasDelMes, linea, ultimoMesConCuotas, cuotas, recordatorios, ahorrado } = numeros;
+  const { delMes, mes, dia, diasDelMes, linea, ultimoMesConCuotas, cuotas, pagosDelMes, ahorrado } = numeros;
   const libre = useContador(delMes.libre.ARS, 0.3);
-  // Todo lo que se paga este mes: tarjetas que vencen, suscripciones y lo pagado con cuentas.
-  const gastos = {
-    ARS: delMes.tarjetas.ARS + delMes.suscripciones.ARS + delMes.gastado.ARS,
-    USD: delMes.tarjetas.USD + delMes.suscripciones.USD + delMes.gastado.USD,
-  };
   const [descartados, setDescartados] = useState<string[]>([]);
 
   useEffect(() => {
@@ -377,8 +376,6 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
         ? `En ${nombreMes(ultimoMesConCuotas)} pagás la última cuota.`
         : `En ${nombreMes(linea[linea.length - 1].mes)} te quedan solo ${formatear(linea[linea.length - 1].total.ARS)} comprometidos.`;
 
-  const tile = "flex flex-col gap-1 rounded-[18px] border border-white/10 bg-[rgba(22,22,21,.55)] px-4 py-3.5 backdrop-blur-[16px]";
-
   return (
     <main
       className="relative mx-auto flex min-h-dvh w-full max-w-[440px] flex-col gap-[26px] px-6"
@@ -413,24 +410,7 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
         )}
       </div>
 
-      <div className="aparecer -mt-1 grid grid-cols-2 gap-2.5" style={{ animationDelay: ".25s" }}>
-        <Link ref={destino} href="/movimientos" className={tile}>
-          <span className="flex justify-between text-xs text-texto-suave">
-            Gastos del mes <span aria-hidden="true">›</span>
-          </span>
-          <span className="font-mono text-lg">{formatear(gastos.ARS)}</span>
-          {gastos.USD !== 0 && <span className="font-mono text-xs text-texto-suave">{formatear(gastos.USD, "USD")}</span>}
-        </Link>
-        <Link href="/objetivos" className={tile}>
-          <span className="flex justify-between text-xs text-texto-suave">
-            Ahorrado <span aria-hidden="true">›</span>
-          </span>
-          <span className="font-mono text-lg">{formatear(ahorrado.ARS)}</span>
-          {ahorrado.USD !== 0 && <span className="font-mono text-xs text-texto-suave">{formatear(ahorrado.USD, "USD")}</span>}
-        </Link>
-      </div>
-
-      <div className="aparecer flex gap-2.5" style={{ animationDelay: ".3s" }}>
+      <div className="aparecer -mt-1 flex gap-2.5" style={{ animationDelay: ".25s" }}>
         <button onClick={onGasto} className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-texto text-[15px] font-medium text-fondo">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M5 12h14" />
@@ -444,6 +424,22 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
           Ingreso
         </button>
       </div>
+
+      <EsteMes delMes={delMes} ahorrado={ahorrado} destino={destino} />
+
+      {!tieneCuentas && (
+        <Link href="/tarjetas" className="aparecer rounded-2xl border border-acento/40 px-4 py-3.5 text-[15px] leading-snug">
+          Empezá cargando tus tarjetas y cuentas: con el cierre y el vencimiento armo todo lo demás. <span className="text-acento">→</span>
+        </Link>
+      )}
+      {pagosDelMes.length > 0 && (
+        <div className="aparecer flex flex-col" style={{ animationDelay: ".35s" }}>
+          <span className="mb-1 font-mono text-[11px] tracking-[0.16em] text-texto-suave">TARJETAS · {nombreMes(mes).toUpperCase()}</span>
+          {pagosDelMes.map((p) => (
+            <FilaPago key={p.cuenta.id} p={p} onPagar={onPagar} onDeshacer={onDeshacer} />
+          ))}
+        </div>
+      )}
 
       <div className="aparecer flex flex-col gap-3" style={{ animationDelay: ".3s" }}>
         <div className="flex justify-between font-mono text-[11px] tracking-[0.16em] text-texto-suave">
@@ -477,20 +473,6 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
         <span className="text-sm text-acento">{textoLinea}</span>
       </div>
 
-      {(!tieneCuentas || recordatorios.length > 0) && (
-        <div className="aparecer flex flex-col" style={{ animationDelay: ".4s" }}>
-          <span className="mb-1 font-mono text-[11px] tracking-[0.16em] text-texto-suave">TARJETAS</span>
-          {!tieneCuentas && (
-            <Link href="/tarjetas" className="mt-1.5 rounded-2xl border border-acento/40 px-4 py-3.5 text-[15px] leading-snug">
-              Empezá cargando tus tarjetas y cuentas: con el cierre y el vencimiento armo todo lo demás. <span className="text-acento">→</span>
-            </Link>
-          )}
-          {recordatorios.map((r) => (
-            <FilaTarjeta key={r.cuenta.id} r={r} onPagar={onPagar} onDeshacer={onDeshacer} />
-          ))}
-        </div>
-      )}
-
       {consejo && (
         <div className="aparecer flex flex-col gap-1.5 rounded-[18px] border border-white/10 bg-[rgba(22,22,21,.45)] px-4 py-3.5 backdrop-blur-[16px]" style={{ animationDelay: ".5s" }}>
           <div className="flex items-start justify-between gap-3">
@@ -507,55 +489,48 @@ function Inicio({ frase, numeros, destino, resaltado, tieneCuentas, onVolver, on
   );
 }
 
-/** Una tarjeta en el inicio: cuándo vence, cuándo cierra y cuánto. Tocando el nombre se abre su página. */
-function FilaTarjeta({ r, onPagar, onDeshacer }: {
-  r: RecordatorioDeTarjeta;
-  onPagar: (r: RecordatorioDeTarjeta) => Promise<void>;
-  onDeshacer: (r: RecordatorioDeTarjeta) => void;
+/** Una tarjeta en el inicio: qué cuotas pagás este mes, cuánto y el botón para marcarlo pagado. */
+function FilaPago({ p, onPagar, onDeshacer }: {
+  p: PagoDelMes;
+  onPagar: (p: PagoDelMes) => Promise<void>;
+  onDeshacer: (p: PagoDelMes) => Promise<void>;
 }) {
   const [ocupado, setOcupado] = useState(false);
-  const p = r.pago;
-  const montos = p ? (["ARS", "USD"] as const).filter((m) => p.total[m] > 0) : [];
-  // Cierre y vencimiento en el orden en que pasan.
-  const fechas = [
-    { fecha: r.cierre, texto: `cierra ${diaMes(r.cierre)}` },
-    ...(p ? [{ fecha: p.resumen.vencimiento, texto: p.vencido ? `venció ${diaMes(p.resumen.vencimiento)} · ¿ya lo pagaste?` : `vence ${diaMes(p.resumen.vencimiento)}` }] : []),
-  ]
-    .sort((a, b) => (a.fecha < b.fecha ? -1 : 1))
-    .map((f) => f.texto);
-  const nombres = r.terminan.map((g) => g.descripcion ?? "una compra");
+  const montos = (["ARS", "USD"] as const).filter((m) => p.total[m] > 0);
+  const detalle = [
+    ...p.cuotas.map((c) => `${c.gasto.descripcion ?? "compra"} ${c.numero}/${c.de}`),
+    ...(p.sueltas > 0 ? [p.sueltas === 1 ? "1 compra en un pago" : `${p.sueltas} compras en un pago`] : []),
+  ].join(" · ");
+  async function correr(fn: () => Promise<void>) {
+    setOcupado(true);
+    await fn();
+    setOcupado(false);
+  }
   return (
     <div className="flex items-center justify-between gap-3 border-b border-white/[.08] py-3">
-      <Link href={`/tarjetas/${r.cuenta.id}`} className="flex min-w-0 flex-col gap-[3px]">
-        <span className="text-[15px]">{r.cuenta.nombre}</span>
-        <span className={`text-xs ${p?.vencido ? "text-[#E8957A]" : "text-texto-suave"}`}>{fechas.join(" · ")}</span>
-        {montos.length > 0 && nombres.length > 0 && (
-          <span className="text-xs text-acento">
-            Última cuota de {nombres.slice(0, 2).join(" y ")}
-            {nombres.length > 2 ? " y más" : ""}
-          </span>
-        )}
+      <Link href={`/tarjetas/${p.cuenta.id}`} className="flex min-w-0 flex-col gap-[3px]">
+        <span className="text-[15px]">{p.cuenta.nombre}</span>
+        {detalle && <span className="truncate text-xs text-texto-suave">{detalle}</span>}
+        <span className={`text-[11px] ${p.vencido && !p.pagado ? "text-[#E8957A]" : "text-texto-tenue"}`}>
+          {p.vencido ? "venció" : "vence"} {diaMes(p.resumen.vencimiento)}
+        </span>
       </Link>
       <div className="flex flex-none flex-col items-end gap-1.5">
-        <span className="font-mono text-sm">
-          {montos.length === 0 ? <span className="text-texto-tenue">nada por pagar</span> : montos.map((m) => formatear(p!.total[m], m)).join(" + ")}
-        </span>
-        {montos.length > 0 && (
+        <span className={`font-mono text-sm ${p.pagado ? "text-texto-tenue line-through" : ""}`}>{montos.map((m) => formatear(p.total[m], m)).join(" + ")}</span>
+        {p.pagado ? (
+          <span className="flex items-center gap-2 text-xs">
+            <span style={{ color: CATEGORIA.ahorro.color }}>✓ Pagado</span>
+            <button disabled={ocupado} onClick={() => correr(() => onDeshacer(p))} className="-my-2 py-2 text-[11px] text-texto-tenue underline underline-offset-2 disabled:opacity-50">
+              deshacer
+            </button>
+          </span>
+        ) : (
           <button
             disabled={ocupado}
-            onClick={async () => {
-              setOcupado(true);
-              await onPagar(r);
-              setOcupado(false);
-            }}
-            className="h-7 rounded-full border border-acento px-3 text-xs text-acento disabled:opacity-50"
+            onClick={() => correr(() => onPagar(p))}
+            className="h-8 rounded-full bg-acento px-4 text-xs font-medium text-fondo disabled:opacity-50"
           >
-            Marcar pagado
-          </button>
-        )}
-        {r.recienPagado && (
-          <button onClick={() => onDeshacer(r)} className="text-[11px] text-texto-tenue">
-            Deshacer el pago del {diaMes(r.recienPagado.vencimiento)}
+            {ocupado ? "…" : "Pagar"}
           </button>
         )}
       </div>
@@ -563,6 +538,59 @@ function FilaTarjeta({ r, onPagar, onDeshacer }: {
   );
 }
 
+/** En qué se fue la plata del mes: una barra con Necesidad, Gusto y Ahorro sobre lo cobrado; lo que queda es lo libre. */
+function EsteMes({ delMes, ahorrado, destino }: { delMes: NumerosDelMes; ahorrado: PorMoneda; destino: React.RefObject<HTMLAnchorElement | null> }) {
+  const c = delMes.porCategoria;
+  const partes = (["necesidad", "gusto", "ahorro", "sin"] as const).map((k) => ({ k, monto: Math.max(0, c[k].ARS) }));
+  const salio = partes.reduce((s, x) => s + x.monto, 0);
+  const cobrado = delMes.cobrado.ARS;
+  // La barra es lo cobrado; si salió más de lo que entró, la barra es lo que salió.
+  const base = Math.max(cobrado, salio, 1);
+  const pct = (v: number) => Math.round((v / base) * 100);
+  if (salio === 0 && cobrado === 0) return null;
+  return (
+    <div className="aparecer flex flex-col gap-3.5 rounded-[18px] border border-white/10 bg-[rgba(22,22,21,.55)] px-4 pb-3.5 pt-4 backdrop-blur-[16px]" style={{ animationDelay: ".3s" }}>
+      <Link ref={destino} href="/movimientos" className="flex flex-col gap-3.5">
+        <span className="flex items-baseline justify-between font-mono text-[11px] tracking-[0.16em] text-texto-suave">
+          <span>EN QUÉ SE VA</span>
+          <span className="tracking-normal">{cobrado > 0 ? `de ${formatear(cobrado)} cobrados ›` : "›"}</span>
+        </span>
+        <span className="flex h-3 w-full overflow-hidden rounded-full bg-texto/10" role="img" aria-label={partes.map((x) => `${CATEGORIA[x.k].nombre} ${pct(x.monto)}%`).join(", ")}>
+          {partes.map((x) =>
+            x.monto > 0 ? (
+              <span key={x.k} className="barraX h-full border-r-2 border-[#161615] last:border-r-0" style={{ width: `${(x.monto / base) * 100}%`, background: CATEGORIA[x.k].color }} />
+            ) : null,
+          )}
+        </span>
+        <span className="grid grid-cols-3 gap-2">
+          {partes.slice(0, 3).map((x) => (
+            <span key={x.k} className="flex flex-col gap-0.5">
+              <span className="flex items-center gap-1.5 text-xs text-texto-suave">
+                <span className="h-2 w-2 rounded-full" style={{ background: CATEGORIA[x.k].color }} />
+                {CATEGORIA[x.k].nombre}
+              </span>
+              <span className="font-mono text-[15px]">{formatear(x.monto)}</span>
+              <span className="font-mono text-[11px] text-texto-tenue">{pct(x.monto)}%</span>
+            </span>
+          ))}
+        </span>
+        {c.sin.ARS > 0 && (
+          <span className="text-xs text-texto-suave">
+            {formatear(c.sin.ARS)} sin categoría · <span className="text-acento">tocá para ordenarlos</span>
+          </span>
+        )}
+      </Link>
+      <Link href="/objetivos" className="flex items-center justify-between gap-3 border-t border-white/[.08] pt-3 text-xs text-texto-suave">
+        <span className="flex-none">Ahorrado</span>
+        <span className="flex flex-wrap items-baseline justify-end gap-x-2 font-mono text-[13px] text-texto">
+          <span className="whitespace-nowrap">{formatear(ahorrado.ARS)}</span>
+          {ahorrado.USD !== 0 && <span className="whitespace-nowrap">{formatear(ahorrado.USD, "USD")}</span>}
+          <span className="text-texto-suave">›</span>
+        </span>
+      </Link>
+    </div>
+  );
+}
 function UnoMenos({ gastos, onSeguir }: { gastos: Gasto[]; onSeguir: () => void }) {
   const nombres = gastos.map((g) => g.descripcion ?? "una compra en cuotas");
   const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
